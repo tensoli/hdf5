@@ -1,0 +1,205 @@
+package format
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+)
+
+// A stream retains completed chunk references and at most one partial
+// chunk. A flush stores a padded copy of the tail without committing it
+// to the completed chunk list.
+type stream struct {
+	index chunkIndex
+	tail  []byte
+}
+
+type Recording struct {
+	w             writer
+	file          *os.File
+	root          *Node
+	paths         map[string]*Node
+	dirty, closed bool
+	failed        error
+}
+
+// Begin takes ownership of the plan but not the file. Access to the
+// recording and its file must be serialized by the caller.
+func Begin(file *os.File, root *Node) (*Recording, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() != 0 || root == nil || root.Data != nil {
+		return nil, ErrInvalid
+	}
+	rec := &Recording{
+		w:    writer{dst: file, end: 48, streams: make(map[*Node]*stream), fixed: make(map[*Node]uint64)},
+		file: file, root: root, paths: make(map[string]*Node), dirty: true,
+	}
+	if err := rec.prepare("/", root, 0); err != nil {
+		return nil, err
+	}
+	if err := rec.Flush(); err != nil {
+		return nil, err
+	}
+	return rec, nil
+}
+
+func (rec *Recording) prepare(path string, node *Node, depth int) error {
+	if node == nil || depth > 128 {
+		return ErrInvalid
+	}
+	for name, child := range node.Children {
+		if err := rec.prepare(strings.TrimSuffix(path, "/")+"/"+name, child, depth+1); err != nil {
+			return err
+		}
+	}
+	if !node.Unlimited {
+		return nil
+	}
+	v := node.Data
+	if v == nil || len(v.Shape) == 0 || len(node.Chunks) != len(v.Shape) || node.Chunks[0] == 0 ||
+		!slices.Equal(v.Shape[1:], node.Chunks[1:]) || node.Deflate != nil && (*node.Deflate < 0 || *node.Deflate > 9) {
+		return ErrInvalid
+	}
+	size, err := ByteSize(v.Type.Size, node.Chunks, 64<<20)
+	if err != nil {
+		return err
+	}
+	if size == 0 || v.Shape[0] > maxDirectChunks*node.Chunks[0] {
+		return ErrLimit
+	}
+	st := &stream{index: chunkIndex{size: size, unlimited: true, filtered: node.Shuffle || node.Deflate != nil}}
+	rec.w.streams[node] = st
+	rec.paths[path] = node
+	b, err := rec.w.pack(v)
+	if err != nil {
+		return err
+	}
+	if err = rec.consume(node, b); err != nil {
+		return err
+	}
+	// Do not retain an initial batch or mutate caller-owned shape slices.
+	node.Data = &Values{Type: v.Type, Shape: slices.Clone(v.Shape)}
+	return nil
+}
+
+func (rec *Recording) consume(node *Node, b []byte) error {
+	st := rec.w.streams[node]
+	for len(b) > 0 {
+		n := min(len(b), st.index.size-len(st.tail))
+		st.tail = append(st.tail, b[:n]...)
+		b = b[n:]
+		if len(st.tail) == st.index.size {
+			if err := rec.w.storeChunk(node, &st.index, st.tail); err != nil {
+				return err
+			}
+			st.tail = st.tail[:0]
+		}
+	}
+	return nil
+}
+
+func (rec *Recording) status() error {
+	if rec.failed != nil {
+		return rec.failed
+	}
+	if rec.closed {
+		return os.ErrClosed
+	}
+	return nil
+}
+
+// Append preflights every participating stream before any file or buffer
+// changes. Validation errors are retryable; ambiguous write errors are not.
+func (rec *Recording) Append(batch map[string]*Values) error {
+	if err := rec.status(); err != nil {
+		return err
+	}
+	if len(batch) == 0 {
+		return ErrInvalid
+	}
+	paths := slices.Sorted(maps.Keys(batch))
+	for _, path := range paths {
+		node, v := rec.paths[path], batch[path]
+		if node == nil || v == nil || len(v.Shape) == 0 || v.Shape[0] == 0 ||
+			!slices.Equal(node.Data.Shape[1:], v.Shape[1:]) || !reflect.DeepEqual(node.Data.Type, v.Type) {
+			return fmt.Errorf("%s: inconsistent batch: %w", path, ErrInvalid)
+		}
+		if v.Shape[0] > maxDirectChunks*node.Chunks[0]-node.Data.Shape[0] {
+			return fmt.Errorf("%s: %w", path, ErrLimit)
+		}
+		n, err := ByteSize(v.Type.Size, v.Shape, 64<<20)
+		if err != nil {
+			return err
+		}
+		if v.Type.Variable || v.Type.Class == "vlen" {
+			if len(v.Variable) != n/16 {
+				return fmt.Errorf("%s: invalid sequence count", path)
+			}
+			for _, p := range v.Variable {
+				if len(p) > 64<<20 {
+					return ErrLimit
+				}
+			}
+		} else if n != len(v.Raw) {
+			return fmt.Errorf("%s: invalid batch size", path)
+		}
+	}
+	for _, path := range paths {
+		node := rec.paths[path]
+		b, err := rec.w.pack(batch[path])
+		if err == nil {
+			err = rec.consume(node, b)
+		}
+		if err != nil {
+			rec.failed = fmt.Errorf("%s: %w", path, err)
+			return rec.failed
+		}
+		node.Data.Shape[0] += batch[path].Shape[0]
+	}
+	rec.dirty = true
+	return nil
+}
+
+// Flush appends a fresh metadata snapshot and syncs its blocks before
+// replacing the superblock. The superblock overwrite is not crash-atomic.
+func (rec *Recording) Flush() error {
+	if err := rec.status(); err != nil {
+		return err
+	}
+	if !rec.dirty {
+		return nil
+	}
+	addr, err := rec.w.object("/", rec.root, 0)
+	if err == nil {
+		err = rec.file.Sync()
+	}
+	if err == nil {
+		_, err = rec.w.finish(addr)
+	}
+	if err == nil {
+		err = rec.file.Sync()
+	}
+	if err != nil {
+		rec.failed = err
+		return err
+	}
+	rec.dirty = false
+	return nil
+}
+
+// Finish leaves the caller's file open for final validation or publication.
+func (rec *Recording) Finish() error {
+	if rec.closed {
+		return errors.Join(os.ErrClosed, rec.failed)
+	}
+	err := rec.Flush()
+	rec.closed = true
+	return err
+}

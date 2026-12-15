@@ -3,6 +3,7 @@ package format
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,6 +29,43 @@ func writeTestFile(t *testing.T, root *Node) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestRecordingFailures(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "record")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	dt := Datatype{Class: "uint", Size: 1}
+	node := &Node{Unlimited: true, Chunks: []uint64{1}, Data: &Values{Type: dt, Shape: []uint64{0}}}
+	rec, err := Begin(f, &Node{Children: map[string]*Node{"x": node}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendRows := func(n int) error {
+		return rec.Append(map[string]*Values{"/x": {Type: dt, Shape: []uint64{uint64(n)}, Raw: bytes.Repeat([]byte{42}, n)}})
+	}
+	if err := appendRows(maxDirectChunks + 1); !errors.Is(err, ErrLimit) {
+		t.Fatal(err)
+	}
+	if err := appendRows(maxDirectChunks - 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	failure := appendRows(1)
+	if failure == nil || rec.Flush() != failure || rec.Finish() != failure {
+		t.Fatal("lost write failure", failure)
+	}
+	v, err := inspectFile(t, f.Name()).Read(sourceFile(t, f.Name()), "/x", nil, 4<<20)
+	if err != nil || !bytes.Equal(v.Raw, bytes.Repeat([]byte{42}, maxDirectChunks-1)) {
+		t.Fatal("lost last snapshot", err)
+	}
 }
 
 func TestWriteNumeric(t *testing.T) {
@@ -106,9 +144,86 @@ func TestRewriteProducer(t *testing.T) {
 				}
 				return n
 			}
-			dst := writeTestFile(t, clone("", m.Objects[m.Root]))
+			root := clone("", m.Objects[m.Root])
+			dst := writeTestFile(t, root)
 			inspectFile(t, dst)
 			referenceTool(t, "h5diff", "-v", "-c", path, dst)
+			if tc.name == "tis-profile" || tc.name == "tup-boundary" {
+				replay(t, root, path)
+			}
 		})
 	}
+}
+
+// Stream the original raw records and PDA matrix through partial chunks.
+// Retain all other objects for a whole-file logical comparison.
+func replay(t *testing.T, root *Node, original string) {
+	t.Helper()
+	path := "/ms/raw"
+	node := root.Children["ms"]
+	if node == nil {
+		path = "/pda/scan"
+		node = root.Children["pda"].Children["scan"]
+	} else {
+		node = node.Children["raw"]
+	}
+	v := node.Data
+	shape := append([]uint64{0}, v.Shape[1:]...)
+	node.Data = &Values{Type: v.Type, Shape: shape}
+	node.Unlimited = true
+	f, err := os.CreateTemp(t.TempDir(), "replay-*.h5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	rec, err := Begin(f, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := int(v.Shape[0])
+	width := len(v.Raw) / rows
+	start := 0
+	for _, end := range []int{1, rows - 1, rows} {
+		part := &Values{Type: v.Type, Shape: append([]uint64{uint64(end - start)}, shape[1:]...)}
+		if v.Variable != nil {
+			part.Variable = v.Variable[start:end]
+		} else {
+			part.Raw = v.Raw[start*width : end*width]
+		}
+		if err := rec.Append(map[string]*Values{path: part}); err != nil {
+			t.Fatal(err)
+		}
+		if err := rec.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := inspectFile(t, f.Name()).Read(sourceFile(t, f.Name()), path, nil, 4<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := v.Raw[:end*width]
+		if v.Variable != nil {
+			want = bytes.Join(v.Variable[:end], nil)
+			if len(got.Variable) != end {
+				t.Fatal("wrong record count")
+			}
+			for i, p := range got.Variable {
+				if !bytes.Equal(p, v.Variable[i]) {
+					t.Fatal("record mismatch", i)
+				}
+			}
+		} else if !bytes.Equal(got.Raw, want) {
+			t.Fatal("matrix mismatch")
+		}
+		out := filepath.Join(t.TempDir(), "prefix")
+		referenceTool(t, "h5dump", "-b", "FILE", "-o", out, "-d", path, f.Name())
+		b, err := os.ReadFile(out)
+		if err != nil || !bytes.Equal(b, want) {
+			t.Fatal("reference prefix mismatch", end, err)
+		}
+		start = end
+	}
+	if err := rec.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	referenceTool(t, "h5diff", "-v", "-c", original, f.Name())
 }

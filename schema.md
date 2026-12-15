@@ -72,6 +72,27 @@ types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
 
+## Recording
+
+`internal/schema` starts a recording with `Begin` on a fresh caller-owned
+file. The initial state must pass validation. `Append` takes a batch of
+absolute dataset paths and typed row arrays. The leading axis grows;
+the other axes and physical type must match. Streams sharing a dimension
+must still agree after the batch. Independent streams may grow at different
+rates. A rejected preflight can be corrected and retried.
+
+`Flush` makes accepted rows visible to readers that reopen the file.
+`Finish` flushes and revalidates the file, leaving it open. Serialize reads
+and writes. After an I/O failure discard the recording handle. The writer
+retains a partial chunk and completed chunk references per stream. Each
+dirty flush adds metadata and padded tail copies to the file; it does not
+reclaim older snapshots. The superblock update is not crash-atomic.
+
+The [writer limits](compatibility.md#file-writer) apply, including 244
+chunks per growing dataset. The object tree is fixed at initialization.
+Late stream definitions and final attribute updates needed by TIS remain
+integration work.
+
 ## Provenance and checks
 
 The vocabulary, dimension binding and datatype constraints are adapted

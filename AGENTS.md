@@ -35,6 +35,8 @@ to prioritize work.
 - Keep [storage settings](schema.md#creation) independent of validation.
   Use fresh staging files and check generated files with external HDF5
   readers, including attribute discovery and cross-chunk reads.
+- Preflight complete append batches before changing buffers or file contents.
+  Test rejected batches, independent streams and snapshots after flush.
 - Keep large reads bounded. Check file offsets, lengths, dimension products
   and allocation sizes before use. Test malformed and truncated input.
 - Review public Go interfaces, schema syntax and file-format changes with

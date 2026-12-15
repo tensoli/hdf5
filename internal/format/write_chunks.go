@@ -39,9 +39,13 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 	if err := msgs.message(5, fill); err != nil {
 		return err
 	}
-	data, err := w.pack(v)
-	if err != nil {
-		return err
+	var data []byte
+	stream := w.streams[node]
+	if stream == nil {
+		data, err = w.pack(v)
+		if err != nil {
+			return err
+		}
 	}
 	if !chunked {
 		if node.Unlimited || node.Shuffle || node.Deflate != nil {
@@ -94,6 +98,10 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 		}
 	}
 	index := chunkIndex{size: size, filtered: pipeline[1] > 0, unlimited: node.Unlimited}
+	if stream != nil {
+		index = stream.index
+		data = stream.tail
+	}
 	for len(data) > 0 {
 		n := min(size, len(data))
 		p := data[:n:n]
@@ -236,10 +244,12 @@ func (w *writer) fixedIndex(idx chunkIndex) (uint64, error) {
 	return addr, err
 }
 
+const maxDirectChunks = 244 // four inline entries plus six direct blocks
+
 var directSizes = []int{16, 32, 32, 32, 64, 64}
 
 func (w *writer) extensibleIndex(idx chunkIndex) (uint64, error) {
-	if len(idx.entries) > 244 {
+	if len(idx.entries) > maxDirectChunks {
 		return 0, ErrLimit
 	}
 	addr := w.end

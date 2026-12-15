@@ -320,13 +320,17 @@ func (s *Schema) Validate(src format.Source) error {
 	if err != nil {
 		return err
 	}
-	value := o.project()
+	o.project()
+	return s.validateObject(o)
+}
+
+func (s *Schema) validateObject(o *object) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.root = o
 	defer func() { s.root = nil }()
 	bind(s.schema, o, "", nil, bindings{})
-	if err := s.schema.Validate(value); err != nil {
+	if err := s.schema.Validate(o.value); err != nil {
 		var ve *js.ValidationError
 		if errors.As(err, &ve) {
 			return describe(ve)
@@ -380,6 +384,7 @@ func collect(s *js.Schema, o *object, path string, scope declarations, values bi
 			}
 		}
 		if c.hasShape {
+			delete(o.shapeErrors, c)
 			if err := c.matchShape(o, path, scope, values); err != nil {
 				if o.shapeErrors == nil {
 					o.shapeErrors = map[*constraint]error{}

@@ -41,8 +41,10 @@ func (e *encoder) message(id byte, p []byte) error {
 }
 
 type writer struct {
-	dst io.WriterAt
-	end uint64
+	dst     io.WriterAt
+	end     uint64
+	streams map[*Node]*stream
+	fixed   map[*Node]uint64
 }
 
 func (w *writer) emit(data []byte) (uint64, error) {
@@ -99,6 +101,9 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	if node == nil || depth > 128 || len(path) > 65536 {
 		return 0, ErrInvalid
 	}
+	if addr, ok := w.fixed[node]; ok {
+		return addr, nil
+	}
 	var msgs encoder
 	if node.Data == nil {
 		info := encoder{0, 0}
@@ -151,7 +156,11 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	header := encoder("OHDR\x02\x02")
 	header.u32(uint64(len(msgs)))
 	header = append(header, msgs...)
-	return w.emit(header.seal())
+	addr, err := w.emit(header.seal())
+	if err == nil && w.fixed != nil && node.Data != nil && !node.Unlimited {
+		w.fixed[node] = addr
+	}
+	return addr, err
 }
 
 func encodeSpace(shape []uint64, unlimited bool) (encoder, error) {

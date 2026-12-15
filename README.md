@@ -9,7 +9,7 @@ using shared schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** Phase 6 file creation implemented. The local Go module `hdf5`
+**Status:** Phase 7 streaming writer implemented. The local Go module `hdf5`
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
@@ -18,8 +18,9 @@ full and strided reads, typed numbers, strings, variable-length bytes,
 compound field projection and bounded previews. The [schema engine](schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
 creates files from explicit object trees or [schema settings](schema.md#creation).
-Public API and application
-integration are pending. See [reader limits](compatibility.md#dataset-reader).
+The [recorder](schema.md#recording) checks coordinated append batches and
+publishes readable snapshots on flush. Public API and application integration
+are pending. See [reader limits](compatibility.md#dataset-reader).
 
 See the [application requirements](requirements.md), [compatibility
 study](compatibility.md) and [decision log](DECISIONS.md) for scope.
@@ -45,7 +46,9 @@ dataset dimensions, maximum extents and chunk shapes. They also compare
 all 127 datasets and their repacked counterparts with `h5dump` binary
 output, concatenating variable-length elements for comparison. `h5diff` checks
 two copies with rewritten superblock versions and checksums and compares
-all six originals with files recreated by the Go writer. Use
+all six originals with files recreated by the Go writer. The recording tests
+also replay TIS profile raw data and TUP boundary scans across three flushes,
+checking each published prefix with `h5dump` and final data with `h5diff`. Use
 `go test -v ./...` to see skipped reference checks.
 
 ## Shared schemas
