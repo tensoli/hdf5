@@ -62,7 +62,11 @@ With `N=0` and `C=3`, this initializes an empty matrix with maximum shape
 `[unlimited,3]`, chunks `[256,3]` and a variable-length UTF-8 `units`
 attribute. Without chunks, storage is fixed and contiguous. Only the
 leading axis may grow. Chunks span the remaining axes. Deflate levels are
-0–9. Numeric `fill` initializes missing values; a scalar `default` can
+0–9. Optional `scale_offset: 7` on a chunked `float64` dataset applies
+decimal scaling before shuffle and deflate. Precisions 0–15 are supported
+with default zero fill and finite values. This is lossy: values within one
+quantum of zero encode as zero. Omit this key for lossless storage.
+Numeric `fill` initializes missing values; a scalar `default` can
 initialize a dataset or attribute. Explicit values take precedence.
 
 The internal creation planner resolves concrete required `properties` and

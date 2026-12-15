@@ -18,11 +18,12 @@ import (
 )
 
 type storage struct {
-	chunks    []axis
-	unlimited string
-	shuffle   bool
-	deflate   *int
-	fill      any
+	chunks      []axis
+	unlimited   string
+	shuffle     bool
+	deflate     *int
+	scaleOffset *int
+	fill        any
 }
 
 func parseStorage(doc map[string]any) (storage, error) {
@@ -63,6 +64,13 @@ func parseStorage(doc map[string]any) (storage, error) {
 				return st, errors.New("shuffle must be boolean")
 			}
 			st.shuffle = b
+		case "scale_offset":
+			n, err := unsignedNumber(x)
+			if err != nil || n > 15 || doc["dtype"] != "float64" || m["fill"] != nil {
+				return st, errors.New("scale_offset requires precision 0–15, float64 and default fill")
+			}
+			digits := int(n)
+			st.scaleOffset = &digits
 		case "deflate":
 			n, err := unsignedNumber(x)
 			if err != nil || n > 9 {
@@ -79,7 +87,7 @@ func parseStorage(doc map[string]any) (storage, error) {
 			return st, fmt.Errorf("unknown storage setting %q", key)
 		}
 	}
-	if (st.unlimited != "" || st.shuffle || st.deflate != nil) && len(st.chunks) == 0 {
+	if (st.unlimited != "" || st.shuffle || st.deflate != nil || st.scaleOffset != nil) && len(st.chunks) == 0 {
 		return st, errors.New("storage.chunks is required")
 	}
 	if len(st.chunks) > 0 {
@@ -322,6 +330,7 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 		return err
 	}
 	node.Deflate, node.Shuffle, node.Unlimited = st.deflate, st.shuffle, st.unlimited != ""
+	node.ScaleOffset = st.scaleOffset
 	v := in.Values[path]
 	supplied := v != nil
 	if v != nil {

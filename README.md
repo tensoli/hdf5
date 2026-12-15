@@ -19,6 +19,8 @@ full and strided reads, typed numbers, strings, variable-length bytes,
 compound field projection and bounded previews. The [schema engine](schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
 creates files from explicit object trees or [schema settings](schema.md#creation).
+Chunked `float64` data supports decimal scale-offset (0–15 places)
+before shuffle and deflate.
 The [recorder](schema.md#recording) checks coordinated append batches and
 publishes readable snapshots on flush. See [reader limits](compatibility.md#dataset-reader).
 

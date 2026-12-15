@@ -67,7 +67,16 @@ func TestCreateMeasurement(t *testing.T) {
 }
 
 func TestStorageSettings(t *testing.T) {
+	decimal := strings.NewReplacer(`"float32"`, `"float64"`, `"fill":0`, `"scale_offset":7`).Replace(measurement)
+	plan7, err := compile(t, decimal).Plan(Inputs{Dimensions: map[string]uint64{"N": 129, "C": 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := plan7.Children["intensity"].ScaleOffset; d == nil || *d != 7 {
+		t.Fatal("missing precision")
+	}
 	for _, tc := range []struct{ from, to string }{
+		{`"fill":0`, `"scale_offset":7`},
 		{`"deflate":4`, `"deflate":10`}, {`"chunks":[256,"C"]`, `"chunks":[0,"C"]`},
 		{`"unlimited":["N"]`, `"unlimited":["C"]`}, {`"shuffle":true`, `"other":true`},
 	} {

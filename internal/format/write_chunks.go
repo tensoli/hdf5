@@ -3,6 +3,8 @@ package format
 import (
 	"bytes"
 	"compress/zlib"
+	"encoding/binary"
+	"fmt"
 	"math"
 	"math/bits"
 )
@@ -48,7 +50,7 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 		}
 	}
 	if !chunked {
-		if node.Unlimited || node.Shuffle || node.Deflate != nil {
+		if node.Unlimited || node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil {
 			return ErrInvalid
 		}
 		addr := uint64(Undefined)
@@ -79,6 +81,17 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 		return err
 	}
 	pipeline := encoder{2, 0}
+	if d := node.ScaleOffset; d != nil {
+		if *d < 0 || *d > 15 || v.Type.Class != "float" || v.Type.Size != 8 || node.Fill != nil {
+			return ErrUnsupported
+		}
+		pipeline[1]++
+		pipeline = append(pipeline, 6, 0, 1, 0, 20, 0)
+		// H5Z_SO_FLOAT_DSCALE, IEEE little-endian double, default zero fill.
+		for _, n := range [20]uint64{0, uint64(*d), uint64(size / 8), 1, 8, 0, 0, 1} {
+			pipeline.u32(n)
+		}
+	}
 	if node.Shuffle {
 		pipeline[1]++
 		pipeline = append(pipeline, 2, 0, 1, 0, 1, 0)
@@ -128,12 +141,21 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 }
 
 func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
+	if d := node.ScaleOffset; d != nil {
+		var err error
+		p, err = packDecimal(p, *d)
+		if err != nil {
+			return err
+		}
+	}
 	if node.Shuffle {
 		dst := make([]byte, len(p))
 		width := int(node.Data.Type.Size)
-		for i, b := range p {
-			dst[(i%width)*(len(p)/width)+i/width] = b
+		rows := len(p) / width
+		for i, b := range p[:rows*width] {
+			dst[(i%width)*rows+i/width] = b
 		}
+		copy(dst[rows*width:], p[rows*width:])
 		p = dst
 	}
 	if node.Deflate != nil {
@@ -156,6 +178,65 @@ func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
 	}
 	index.entries = append(index.entries, chunkRef{addr, uint64(len(p)), 0})
 	return nil
+}
+
+// packDecimal mirrors HDF5's decimal scaling. Values within one quantum
+// of zero use the reserved fill code. Deltas are packed most significant
+// bit first; a 64-bit width signals an unmodified payload.
+func packDecimal(p []byte, precision int) ([]byte, error) {
+	if precision < 0 || precision > 15 || len(p)%8 != 0 {
+		return nil, ErrInvalid
+	}
+	scale := math.Pow10(precision)
+	quantum := math.Pow10(-precision)
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for i := 0; i < len(p); i += 8 {
+		x := math.Float64frombits(binary.LittleEndian.Uint64(p[i:]))
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return nil, fmt.Errorf("nonfinite scale-offset value: %w", ErrInvalid)
+		}
+		if math.Abs(x) < quantum {
+			continue
+		}
+		lo = min(lo, x)
+		hi = max(hi, x)
+	}
+	if math.IsInf(lo, 1) {
+		lo, hi = 0, 0
+	}
+	base := lo * scale
+	span := math.Round(hi*scale - base)
+	head := make([]byte, 21, 21+len(p)+1)
+	head[4] = 8
+	binary.LittleEndian.PutUint64(head[5:], math.Float64bits(lo))
+	if math.IsNaN(span) || span >= 1<<63 {
+		head[0] = 64
+		return append(head, p...), nil
+	}
+	width := bits.Len64(uint64(span) + 1)
+	head[0] = byte(width)
+	fill := uint64(1)<<width - 1
+	out := head
+	var pending byte
+	free := 8
+	for i := 0; i < len(p); i += 8 {
+		x := math.Float64frombits(binary.LittleEndian.Uint64(p[i:]))
+		code := fill
+		if math.Abs(x) >= quantum {
+			code = uint64(math.Round(x*scale - base))
+		}
+		for left := width; left > 0; {
+			n := min(left, free)
+			left -= n
+			free -= n
+			pending |= byte(code>>left&((1<<n)-1)) << free
+			if free == 0 {
+				out = append(out, pending)
+				pending, free = 0, 8
+			}
+		}
+	}
+	return append(out, pending), nil
 }
 
 type chunkIndex struct {
@@ -215,20 +296,25 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 			layout.u32(idx.entries[0].mask)
 		}
 	default:
-		layout = append(layout, 3, 10)
+		layout = append(layout, 3, idx.pageBits())
 		addr, err = w.fixedIndex(idx)
 	}
 	layout.u64(addr)
 	return layout, err
 }
 
+// Keep the fixed index in one checksummed block, including long TUP runs.
+func (idx chunkIndex) pageBits() byte {
+	return byte(max(10, bits.Len(uint(len(idx.entries)-1))))
+}
+
 func (w *writer) fixedIndex(idx chunkIndex) (uint64, error) {
-	if len(idx.entries) > 1024 {
+	if idx.pageBits() > 20 {
 		return 0, ErrLimit
 	}
 	addr := w.end
 	kind, width := idx.encoding()
-	h := append(encoder("FAHD\x00"), kind, width, 10)
+	h := append(encoder("FAHD\x00"), kind, width, idx.pageBits())
 	h.u64(uint64(len(idx.entries)))
 	h.u64(addr + 28)
 	if _, err := w.emit(h.seal()); err != nil {

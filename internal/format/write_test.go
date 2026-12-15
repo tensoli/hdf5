@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -76,6 +78,7 @@ func TestWriteNumeric(t *testing.T) {
 	}{
 		{"contiguous", 9, 0, false, false}, {"single", 2, 2, false, true}, {"fixed", 129, 128, false, true},
 		{"inline", 3, 2, true, false}, {"direct", 223, 1, true, true}, {"empty", 0, 256, true, true},
+		{"long-fixed", 1025, 1, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := &Values{Type: Datatype{Class: "float", Size: 4}, Shape: []uint64{uint64(tc.count), 2}}
@@ -102,6 +105,38 @@ func TestWriteNumeric(t *testing.T) {
 			b, err := os.ReadFile(out)
 			if err != nil || !bytes.Equal(b, v.Raw) {
 				t.Fatalf("reference readback %d/%d: %v", len(b), len(v.Raw), err)
+			}
+		})
+	}
+}
+
+func TestDecimalWriter(t *testing.T) {
+	v := &Values{Type: Datatype{Class: "float", Size: 8}, Shape: []uint64{25}}
+	for _, x := range []float64{-2.123456789012345, 0, 0.000000012, 1.432156789012345, 1.125, -1.125, 4, 1.01, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, -1.7} {
+		v.Raw = binary.LittleEndian.AppendUint64(v.Raw, math.Float64bits(x))
+	}
+	node := &Node{Data: v, Chunks: []uint64{8}}
+	root := &Node{Children: map[string]*Node{"x": node}}
+	plain := writeTestFile(t, root)
+	for digits := range 16 {
+		t.Run(fmt.Sprint(digits), func(t *testing.T) {
+			level := 4
+			node.ScaleOffset = &digits
+			node.Shuffle = true
+			node.Deflate = &level
+			dst := writeTestFile(t, root)
+			ref := filepath.Join(t.TempDir(), "ref.h5")
+			referenceTool(t, "h5repack", "-f", fmt.Sprintf("/x:SOFF=%d,DS", digits), plain, ref)
+			referenceTool(t, "h5diff", "-v", ref, dst)
+			got, err := inspectFile(t, dst).Read(sourceFile(t, dst), "/x", nil, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(t.TempDir(), "x")
+			referenceTool(t, "h5dump", "-d", "/x", "-b", "FILE", "-o", out, ref)
+			want, err := os.ReadFile(out)
+			if err != nil || !bytes.Equal(got.Raw, want) {
+				t.Fatalf("decoded bytes differ: %v", err)
 			}
 		})
 	}

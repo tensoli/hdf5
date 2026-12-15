@@ -8,13 +8,15 @@ import (
 type chunkRef struct{ addr, size, mask uint64 }
 
 type chunkReader struct {
-	r    *reader
-	path string
-	ds   *Dataset
-	size int
+	r                  *reader
+	path               string
+	ds                 *Dataset
+	size               int
+	fixedEntries       *decoder
+	kind, width, count uint64
 }
 
-func (c chunkReader) load(start []uint64) ([]byte, error) {
+func (c *chunkReader) load(start []uint64) ([]byte, error) {
 	ds := c.ds
 	ref := chunkRef{ds.Address, uint64(c.size), 0}
 	var err error
@@ -148,20 +150,35 @@ func (c chunkReader) entry(d *decoder, kind, width uint64) (chunkRef, error) {
 	return ref, d.err
 }
 
-func (c chunkReader) fixed(i uint64) (chunkRef, error) {
+func (c *chunkReader) fixed(i uint64) (chunkRef, error) {
+	if c.fixedEntries == nil {
+		if err := c.openFixed(); err != nil {
+			return chunkRef{}, err
+		}
+	}
+	d := *c.fixedEntries
+	if i >= c.count {
+		d.fail("fixed array index", ErrInvalid)
+		return chunkRef{}, d.err
+	}
+	d.take(i * c.width)
+	return c.entry(&d, c.kind, c.width)
+}
+
+func (c *chunkReader) openFixed() error {
 	h := c.r.block(c.path, c.ds.Address, 28)
 	h.checksum()
 	h.expect("FAHD\x00")
 	kind, width, pageBits := h.uint(1), h.uint(1), h.uint(1)
 	n, addr := h.uint(8), h.uint(8)
-	if i >= n {
+	if n == 0 || width < 8 || width > 20 {
 		h.fail("fixed array index", ErrInvalid)
 	}
 	if pageBits > 32 || n > uint64(1)<<pageBits {
 		h.fail("paged fixed array", ErrUnsupported)
 	}
 	if h.err != nil {
-		return chunkRef{}, h.err
+		return h.err
 	}
 	d := c.r.block(c.path, addr, 18+width*n)
 	d.checksum()
@@ -169,8 +186,11 @@ func (c chunkReader) fixed(i uint64) (chunkRef, error) {
 	if d.uint(1) != kind || d.uint(8) != c.ds.Address {
 		d.fail("fixed array owner", ErrInvalid)
 	}
-	d.take(i * width)
-	return c.entry(&d, kind, width)
+	if d.err != nil {
+		return d.err
+	}
+	c.fixedEntries, c.kind, c.width, c.count = &d, kind, width, n
+	return nil
 }
 
 // Default HDF5 extensible arrays contain four inline entries followed

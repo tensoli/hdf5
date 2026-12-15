@@ -74,7 +74,7 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 	if size == 0 || v.Shape[0] > maxDirectChunks*node.Chunks[0] {
 		return ErrLimit
 	}
-	st := &stream{index: chunkIndex{size: size, unlimited: true, filtered: node.Shuffle || node.Deflate != nil}}
+	st := &stream{index: chunkIndex{size: size, unlimited: true, filtered: node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil}}
 	rec.w.streams[node] = st
 	rec.paths[path] = node
 	b, err := rec.w.pack(v)

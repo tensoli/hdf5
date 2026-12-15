@@ -21,6 +21,7 @@ type Node struct {
 	Chunks             []uint64
 	Unlimited, Shuffle bool
 	Deflate            *int
+	ScaleOffset        *int
 	Fill               []byte
 }
 

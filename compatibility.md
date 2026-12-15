@@ -54,14 +54,16 @@ unselected chunk.
 The writer emits standard v3 superblocks, v2 object headers, compact
 links and attributes, little-endian numerical data, packed compounds,
 fixed and variable strings and variable-length byte sequences. It supports
-contiguous data and full-width row chunks, including shuffle and deflate.
-Fixed arrays are limited to 1,024 chunks and extensible arrays to 244
+contiguous data and full-width row chunks, including decimal scale-offset
+for float64, shuffle and deflate. Fixed arrays use one checksummed block
+with up to 1,048,576 chunks and extensible arrays are limited to 244
 chunks. The per-chunk limit is 64 MiB. Sparse writes and arbitrary edits
 of existing archives are outside this profile.
 
 All six originals were read and recreated through explicit Go object trees
 and compared with `h5diff`. PDA data was rewritten losslessly from decoded
-values. The application recording policy remains a separate decision.
+values. Separately, all 16 decimal precisions were compared with `h5repack`
+using `h5diff` and `h5dump`. TUP uses seven decimal places.
 
 ## Application requirements
 

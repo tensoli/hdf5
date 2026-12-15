@@ -41,3 +41,11 @@ Expose a single `hdf5` package with a [snapshot reader](README.md#go-api).
 Keeping the source with inspected metadata prevents callers from accidentally
 supplying a different file to each read. Applications retain handle ownership
 and inspect again after a flush.
+
+## 2026-12-15 — Preserve TUP decimal storage (accepted)
+
+Implement `storage.scale_offset` for 0–15 decimal places on chunked
+float64 datasets. Keep TUP's existing precision of seven rather than
+changing recorded digits and storage costs. Omit the setting for lossless
+writes. Applications call the Go library directly; unsupported encodings
+return errors rather than falling back to a native implementation.
