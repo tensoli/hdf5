@@ -133,3 +133,7 @@ are outside the initial scope unless an application requires them.
    for invalid files.
 
 See [AGENTS.md](AGENTS.md) for verification and documentation requirements.
+
+## License
+
+[MIT License](LICENSE) — Copyright (c) 2026 Tensoli GmbH.
