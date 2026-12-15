@@ -279,12 +279,25 @@ func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 	if err := root.AddLinks(in.Links); err != nil {
 		return nil, err
 	}
+	if s.hasScales {
+		if err := root.AddDimensionScales(); err != nil {
+			return nil, err
+		}
+	}
 	return root, nil
 }
 
 func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node, error) {
 	node := &format.Node{Children: map[string]*format.Node{}, Attrs: map[string]*format.Values{}}
 	group := path == "/" || doc["kind"] == "group" || doc["properties"] != nil && doc["dtype"] == nil
+	scales, err := parseScales(doc)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if scales != nil && (group || attr) {
+		return nil, fmt.Errorf("%s: scale and axes require a dataset", path)
+	}
+	node.Scales = scales
 	if !group {
 		if _, ok := in.Rows[path]; ok && attr {
 			return nil, fmt.Errorf("%s: row source for attribute", path)

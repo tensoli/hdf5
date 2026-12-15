@@ -21,6 +21,9 @@ type Recording struct {
 }
 
 func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
+	if s.hasScales {
+		return nil, fmt.Errorf("dimension scales require Create: %w", format.ErrUnsupported)
+	}
 	if len(in.Links) != 0 {
 		return nil, fmt.Errorf("links require Create: %w", format.ErrUnsupported)
 	}
@@ -40,7 +43,7 @@ func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
 	if err != nil {
 		return nil, err
 	}
-	rec.root, err = inspect(src)
+	rec.root, err = inspect(src, false)
 	if err != nil {
 		return nil, err
 	}

@@ -21,6 +21,7 @@ type Node struct {
 	aliases            uint32
 	Attrs              map[string]*Values
 	Data               *Values
+	Scales             *DimensionScales
 	Null               bool
 	Rows               *RowSource
 	Chunks             []uint64

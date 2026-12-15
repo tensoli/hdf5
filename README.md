@@ -78,6 +78,12 @@ Use keyed `Values` literals: `Sequences` and `References` require migrating
 positional literals. See [object references](schema.md#object-references)
 and [sequence representation](schema.md#variable-length-sequences).
 
+`r.DimensionScales(path, budget)` returns `*hdf5.DimensionScales` with
+`IsScale`, `Name` and one `Axis` per dimension. `Axis.Label` is the axis
+label and `Axis.Scales` lists attached dataset paths in order. The reader
+checks reciprocal references without loading coordinate arrays.
+Use [`scale` and `axes`](schema.md#dimension-scales) for creation and validation.
+
 `hdf5.Compile(doc)` accepts a parsed [schema](schema.md). Use `Validate`
 on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`
 with `hdf5.Inputs{Dimensions: ..., Values: ...}`. For [recording](schema.md#recording)

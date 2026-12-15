@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Generic HDF5 dimension scales (accepted)
+
+Expose `Reader.DimensionScales` and [schema `scale` and `axes`](schema.md#dimension-scales)
+instead of requiring callers to construct both sides of HDF5 scale
+associations. Validate labels and references by object identity. Keep
+dimension length constraints in `shape` and application conventions in
+callers. Creation uses `Create` because the associations store references.
+
 ## 2026-12-15 — Logical object references (accepted)
 
 Use `Values.References` with absolute target paths and an empty string for

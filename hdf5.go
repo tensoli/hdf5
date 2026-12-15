@@ -11,22 +11,24 @@ import (
 
 // Metadata returned by a Reader is shared. Treat it as read-only.
 type (
-	Source     = format.Source
-	Object     = format.Object
-	Link       = format.Link
-	LinkTarget = format.LinkTarget
-	Attribute  = format.Attribute
-	Dataset    = format.Dataset
-	Datatype   = format.Datatype
-	Dataspace  = format.Dataspace
-	Field      = format.Field
-	Filter     = format.Filter
-	Selection  = format.Selection
-	Values     = format.Values
-	Number     = format.Number
-	Error      = format.Error
-	Inputs     = schema.Inputs
-	RowSource  = format.RowSource
+	Source          = format.Source
+	Object          = format.Object
+	Link            = format.Link
+	LinkTarget      = format.LinkTarget
+	Attribute       = format.Attribute
+	Dataset         = format.Dataset
+	Datatype        = format.Datatype
+	Dataspace       = format.Dataspace
+	Axis            = format.Axis
+	DimensionScales = format.DimensionScales
+	Field           = format.Field
+	Filter          = format.Filter
+	Selection       = format.Selection
+	Values          = format.Values
+	Number          = format.Number
+	Error           = format.Error
+	Inputs          = schema.Inputs
+	RowSource       = format.RowSource
 )
 
 // Undefined denotes an unlimited maximum extent or absent file address.
@@ -73,6 +75,12 @@ func (r *Reader) ReadAttribute(path, name string, budget uint64) (*Values, error
 // for a null reference. Index is relative to the selected values.
 func (r *Reader) ResolveReference(v *Values, index int) (*Object, error) {
 	return r.meta.ResolveReference(v, index)
+}
+
+// DimensionScales reads a dataset's HDF5 scale name, axis labels and
+// attachments. It checks reciprocal references without reading array data.
+func (r *Reader) DimensionScales(path string, budget uint64) (*DimensionScales, error) {
+	return r.meta.DimensionScales(r.src, path, &budget)
 }
 
 // Preview returns a descriptor and, for small simple datasets, inline values.

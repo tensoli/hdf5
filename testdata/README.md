@@ -25,6 +25,16 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Dimension scales
+
+`TestDimensionScales` exercises labels, multiple scales on one axis, an
+unattached axis, hard aliases and sharing across groups. With `h5cc` the
+[native H5DS check](check-scales.c) inspects the Go output. The NetCDF
+classic and groups cases supply independent reader inputs.
+`TestNetCDFScaleOutput` uses `ncdump -k` and `ncdump` to check Go-created
+coordinate and matrix datasets in both models. Only the test supplies
+the classic-model marker.
+
 ## Object references
 
 `TestObjectReferences` creates a compressed cyclic graph in Go and checks

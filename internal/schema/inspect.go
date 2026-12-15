@@ -22,13 +22,24 @@ type projection struct {
 	scalars   map[*format.Dataset]any
 }
 
-func inspect(src format.Source) (*object, error) {
+func inspect(src format.Source, scales bool) (*object, error) {
 	meta, err := format.Inspect(src, 64<<20)
 	if err != nil {
 		return nil, err
 	}
 	p := projection{src: src, meta: meta, active: make(map[*format.Object]bool), remaining: 1_000_000, scalars: make(map[*format.Dataset]any)}
-	return p.visit("/", meta.Objects[meta.Root])
+	root, err := p.visit("/", meta.Objects[meta.Root])
+	if err == nil && scales {
+		budget := uint64(64 << 20)
+		root.checkScales = func(path string, want *format.DimensionScales) error {
+			got, err := meta.DimensionScales(src, path, &budget)
+			if err != nil {
+				return err
+			}
+			return matchScales(meta, got, want)
+		}
+	}
+	return root, err
 }
 
 func (p *projection) visit(path string, node *format.Object) (*object, error) {

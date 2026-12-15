@@ -106,6 +106,9 @@ func plannedObject(n *format.Node, depth int) (*object, error) {
 }
 
 func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
+	if spec != nil && spec.hasScales {
+		return fmt.Errorf("%s: dimension scales require Create: %w", path, format.ErrUnsupported)
+	}
 	parts, err := names(path)
 	if err != nil || len(parts) == 0 || spec == nil || spec.schema == nil || len(in.Rows) > 0 || len(in.Links) > 0 {
 		return fmt.Errorf("%s: invalid group definition", path)

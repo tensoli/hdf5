@@ -9,7 +9,7 @@ schema used in TOM's documentation, serialized as JSON.
 An empty mapping checks the superblock and root group. A nonempty mapping
 validates the root using JSON Schema Draft 2020-12 with format assertions.
 Groups expose child names through `properties` and `patternProperties`.
-Use `required` for mandatory children. The five HDF5 keywords are:
+Use `required` for mandatory children. The HDF5 validation keywords are:
 
 | Keyword | Meaning |
 | --- | --- |
@@ -18,6 +18,8 @@ Use `required` for mandatory children. The five HDF5 keywords are:
 | `shape` | `null` for null space, `[]` for scalar, `[0]` for empty vector. Axes can be fixed, `"*"`, named or offset, e.g. `"N+1"`. |
 | `dimensions` | Numeric constraints on named extents. Declared names are inherited until shadowed; implicit names are local to the containing group. |
 | `attributes` | Separate schema over the group's or dataset's native attribute names. |
+| `scale` | Mark a dataset as a dimension scale and specify its name. |
+| `axes` | Ordered axis labels and attached scale paths, one mapping per dimension. |
 
 Numerical and string scalars support value constraints. Arrays use metadata
 only: `minItems` and `maxItems` check the first extent. Array element checks,
@@ -95,6 +97,38 @@ Use absolute dataset paths and `/@name` for attributes. Supply explicit
 types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
+
+## Dimension scales
+
+`scale` and `axes` describe physical HDF5 associations. Use the same
+definitions for `Create` and `Validate`. Example with `N` and `C` supplied
+in `Inputs.Dimensions`:
+
+```yaml
+required: [time, wavelength, intensity]
+properties:
+  time: {dtype: float64, shape: [N], scale: time}
+  wavelength: {dtype: float64, shape: [C], scale: wavelength}
+  intensity:
+    dtype: float64
+    shape: [N, C]
+    axes:
+      - {label: time, scales: [/time]}
+      - {label: wavelength, scales: [/wavelength]}
+```
+
+`scale` is a string. Each `axes` entry defaults to an empty label and no
+scales. An axis can have several unique scales; validation checks their
+order and object identity, including hard aliases. Targets must exist
+and be declared as scales for creation. A scale cannot itself have scales
+attached. Use `shape` to require equal extents; HDF5 does not require them.
+
+The writer manages `CLASS`, `NAME`, `DIMENSION_LABELS`, `DIMENSION_LIST`
+and `REFERENCE_LIST` on participating datasets. Do not supply those
+attributes separately. They remain visible to `attributes` constraints.
+Validation checks the reciprocal entries of declared associations with
+a shared 64 MiB scale budget. `Begin` and `Define` reject scale schemas
+because recording snapshots can relocate reference targets.
 
 ## Object references
 

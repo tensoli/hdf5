@@ -27,6 +27,7 @@ type object struct {
 	attrs       map[string]*object
 	children    map[string]*object
 	shapeErrors map[*constraint]error
+	checkScales func(string, *format.DimensionScales) error
 }
 
 const attributePath = "\x00" // impossible in a native HDF5 name
@@ -47,10 +48,11 @@ func (o *object) project() any {
 // A compiler belongs to one type revision. The vocabulary callbacks receive
 // JSON values and instance paths, so scope the physical root to one validation.
 type Schema struct {
-	document map[string]any
-	mu       sync.Mutex
-	root     *object
-	schema   *js.Schema
+	document  map[string]any
+	mu        sync.Mutex
+	root      *object
+	hasScales bool
+	schema    *js.Schema
 }
 
 type constraint struct {
@@ -61,6 +63,7 @@ type constraint struct {
 	dimensions         map[string]*js.Schema
 	shape              []axis
 	hasShape           bool
+	scales             *format.DimensionScales
 	minItems, maxItems *uint64
 }
 
@@ -184,6 +187,14 @@ func prepareArrays(s *js.Schema) {
 
 func (s *Schema) compile(ctx *js.CompilerContext, m map[string]any) (js.SchemaExt, error) {
 	c := &constraint{owner: s}
+	scales, err := parseScales(m)
+	if err != nil {
+		return nil, err
+	}
+	if scales != nil {
+		c.scales = scales
+		s.hasScales = true
+	}
 	for key, v := range m {
 		switch key {
 		case "storage":
@@ -255,7 +266,7 @@ func (s *Schema) compile(ctx *js.CompilerContext, m map[string]any) (js.SchemaEx
 			}
 		}
 	}
-	if c.kind == "" && c.dtype == nil && !c.hasShape && c.attributes == nil && c.dimensions == nil && c.minItems == nil && c.maxItems == nil {
+	if c.kind == "" && c.dtype == nil && !c.hasShape && c.scales == nil && c.attributes == nil && c.dimensions == nil && c.minItems == nil && c.maxItems == nil {
 		return nil, nil
 	}
 	return c, nil
@@ -284,6 +295,13 @@ func (c *constraint) Validate(ctx *js.ValidatorContext, _ any) {
 	}
 	if c.kind != "" && o.kind != c.kind {
 		ctx.AddError(violation(fmt.Sprintf("expected %s, found %s", c.kind, o.kind)))
+	}
+	if c.scales != nil {
+		if o.kind != "dataset" || c.owner.root.checkScales == nil {
+			ctx.AddError(violation("dimension scales require a dataset"))
+		} else if err := c.owner.root.checkScales("/"+strings.Join(ctx.ValueLocation(), "/"), c.scales); err != nil {
+			ctx.AddError(violation(err.Error()))
+		}
 	}
 	if c.dtype != nil {
 		if err := c.dtype.check(o.dtype); err != nil {
@@ -316,7 +334,7 @@ func (s *Schema) Validate(src format.Source) error {
 	if s == nil || s.schema == nil {
 		return format.Check(src)
 	}
-	o, err := inspect(src)
+	o, err := inspect(src, s.hasScales)
 	if err != nil {
 		return err
 	}

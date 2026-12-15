@@ -14,7 +14,7 @@ superblock v2. These are reader observations, not writer acceptance.
 | Case | Observed result |
 |---|---|
 | classic | Reads scalar, character and coordinate data and filtered `[2,2]` chunks crossing both axes, including partial edges. |
-| groups | Reads nested numeric and variable string data. Scale associations are not resolved. |
+| groups | Reads nested numeric and variable string data and resolves a shared parent scale. |
 | numeric | Reads all integer widths, float32/64, including big-endian int16 and float64. |
 | unlimited | Reads `[2,3]` with both maxima unlimited. Like classic, layout v3 uses a v1 chunk B-tree, not a v2 index. |
 | sparse | Inspection succeeds; both unallocated contiguous and chunked reads fail. |
@@ -26,8 +26,10 @@ superblock v2. These are reader observations, not writer acceptance.
 uses compound records containing references. The classic case resolves
 `/sample` to `/t` and `/x` and checks the reverse reference from `/t`.
 [Anonymous VLENs](testdata/README.md#variable-length-sequences) work independently
-of the named type limitation. NetCDF-4 writer acceptance requires
-independent logical comparisons for both models; it remains unverified.
+of the named type limitation. For both models `ncdump` verifies the format,
+dimensions, axis associations, integer types and coordinate and matrix
+values of a [small Go-created file](scales_test.go). This does not establish
+general writer coverage for the corpus.
 
 ## Metadata reader
 

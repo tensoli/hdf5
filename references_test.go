@@ -117,23 +117,26 @@ func TestObjectReferences(t *testing.T) {
 			t.Fatalf("%v\n%s", err, out)
 		}
 	})
-	t.Run("native", func(t *testing.T) {
-		if _, err := exec.LookPath("h5cc"); err != nil {
-			t.Skip(err)
-		}
-		src, err := filepath.Abs("testdata/check-references.c")
-		if err != nil {
-			t.Fatal(err)
-		}
-		dir := t.TempDir()
-		probe := filepath.Join(dir, "check")
-		build := exec.Command("h5cc", src, "-o", probe)
-		build.Dir = dir
-		if out, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
-		if out, err := exec.Command(probe, f.Name()).CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
-	})
+	t.Run("native", func(t *testing.T) { checkNative(t, "check-references.c", f.Name()) })
+}
+
+func checkNative(t *testing.T, source, file string) {
+	t.Helper()
+	if _, err := exec.LookPath("h5cc"); err != nil {
+		t.Skip(err)
+	}
+	src, err := filepath.Abs(filepath.Join("testdata", source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	probe := filepath.Join(dir, "check")
+	build := exec.Command("h5cc", src, "-o", probe)
+	build.Dir = dir
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := exec.Command(probe, file).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 }

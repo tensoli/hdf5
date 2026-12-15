@@ -90,6 +90,15 @@ func TestNetCDFReference(t *testing.T) {
 			}
 			switch tc.name {
 			case "classic":
+				budget := uint64(1 << 20)
+				scales, err := m.DimensionScales(src, "/sample", &budget)
+				if err != nil || scales.IsScale || len(scales.Axes) != 2 || !slices.Equal(scales.Axes[0].Scales, []string{"/t"}) || !slices.Equal(scales.Axes[1].Scales, []string{"/x"}) {
+					t.Fatal(scales, err)
+				}
+				x, err := m.DimensionScales(src, "/x", &budget)
+				if err != nil || !x.IsScale || !strings.HasPrefix(x.Name, "This is a netCDF dimension") {
+					t.Fatal(x, err)
+				}
 				dims, err := m.ReadAttribute(src, "/sample", "DIMENSION_LIST", 1<<20)
 				if err != nil || len(dims.Sequences) != 2 {
 					t.Fatal(dims, err)
@@ -124,6 +133,11 @@ func TestNetCDFReference(t *testing.T) {
 					t.Fatal(got, err)
 				}
 			case "groups":
+				budget := uint64(1 << 20)
+				scales, err := m.DimensionScales(src, "/run/nested/signal", &budget)
+				if err != nil || len(scales.Axes) != 1 || !slices.Equal(scales.Axes[0].Scales, []string{"/x"}) {
+					t.Fatal(scales, err)
+				}
 				aliases, err := m.ReadAttribute(src, "/run/label", "aliases", 1<<20)
 				if err != nil {
 					t.Fatal(err)

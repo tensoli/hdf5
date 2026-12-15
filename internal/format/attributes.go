@@ -16,24 +16,32 @@ type Attribute struct {
 }
 
 func (m *Metadata) ReadAttribute(src Source, path, name string, budget uint64) (*Values, error) {
-	o, err := m.Lookup(path)
+	if src.Size < m.End {
+		return nil, &Error{path, m.Base, "read attribute", ErrInvalid}
+	}
+	src.Size = m.End
+	r := reader{Source: src, Metadata: *m, remaining: budget, heaps: make(map[uint64]map[uint64][]byte)}
+	return r.readAttribute(path, name)
+}
+
+func (r *reader) readAttribute(path, name string) (*Values, error) {
+	o, err := r.Lookup(path)
 	if err != nil {
-		return nil, &Error{path, m.Base, "lookup", err}
+		return nil, &Error{path, r.Base, "lookup", err}
 	}
 	path = strings.TrimSuffix(path, "/") + "/@" + name
 	a, ok := o.Attributes[name]
-	if !ok || src.Size < m.End {
-		return nil, &Error{path, m.Base, "read attribute", ErrInvalid}
+	if !ok {
+		return nil, &Error{path, r.Base, "read attribute", ErrInvalid}
 	}
 	n := uint64(len(a.Raw))
-	if n > min(src.Limit, budget) {
-		return nil, &Error{path, m.Base, "attribute size", ErrLimit}
+	if n > min(r.Limit, r.remaining) {
+		return nil, &Error{path, r.Base, "attribute size", ErrLimit}
 	}
-	src.Size = m.End
-	r := reader{Source: src, Metadata: *m, remaining: budget - n, heaps: make(map[uint64]map[uint64][]byte)}
+	r.remaining -= n
 	v := &Values{Type: a.Type, Shape: slices.Clone(a.Space.Shape), Raw: slices.Clone(a.Raw)}
-	limit := min(src.Limit, r.remaining)
-	if err := r.resolveValues(path, v, &limit, m.Base); err != nil {
+	limit := min(r.Limit, r.remaining)
+	if err := r.resolveValues(path, v, &limit, r.Base); err != nil {
 		return nil, err
 	}
 	return v, nil
