@@ -1,5 +1,11 @@
 # HDF5 decisions
 
+## 2026-12-15 — Optional Fletcher32 writing (accepted)
+
+Use `storage.fletcher32: true` for chunked creation and recording. Apply
+the checksum last so readers can verify stored bytes before decoding.
+Leave it off by default to preserve existing pipelines.
+
 ## 2026-12-15 — Opaque types and implicit ordering (accepted)
 
 Expose opaque byte width and tag. Keep schema-generated compound layout

@@ -25,6 +25,13 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Chunk checksums
+
+`TestFletcher32` compares odd and even tile sizes with `h5dump` and
+`h5repack`, then checks payload and trailer corruption in memory.
+`TestNetCDFScaleOutput` checks `ncdump -s` filter metadata and values in
+both models. `TestUnlimitedRecording` covers checksummed snapshots.
+
 ## Chunk indexes
 
 `TestNativeChunkIndexes` uses [h5cc](make-indexes.c) with V110 format

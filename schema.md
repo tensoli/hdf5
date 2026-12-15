@@ -102,7 +102,11 @@ properties:
 With `N=0` and `C=3`, this initializes an empty matrix with maximum shape
 `[unlimited,3]`, chunks `[256,3]` and a variable-length UTF-8 `units`
 attribute. Without chunks, storage is fixed and contiguous. Deflate levels are
-0–9. Optional `scale_offset: 7` on a chunked `float64` dataset applies
+0–9. Set `fletcher32: true` in `storage` to append a four-byte checksum
+after all other filters on each stored chunk. It defaults to false and
+requires chunks when enabled. Missing tiles have no checksum. A damaged
+selected chunk returns `hdf5.ErrChecksum` before decompression.
+Optional `scale_offset: 7` on a chunked `float64` dataset applies
 decimal scaling before shuffle and deflate. Precisions 0–15 are supported
 with default zero fill and finite values. This is lossy: values within one
 quantum of zero encode as zero. Omit this key for lossless storage.

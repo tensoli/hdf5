@@ -29,6 +29,7 @@ type Node struct {
 	Chunks               []uint64
 	Unlimited            uint32 // bit i selects an unlimited axis
 	Shuffle              bool
+	Fletcher32           bool
 	Deflate              *int
 	ScaleOffset          *int
 	Fill                 []byte

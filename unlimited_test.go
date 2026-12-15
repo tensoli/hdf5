@@ -16,7 +16,7 @@ import (
 func TestUnlimitedRecording(t *testing.T) {
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(`{"required":["signal","calibration","empty"],"properties":{
-		"signal":{"dtype":"uint8","shape":["T","X",2],"storage":{"chunks":[2,2,1],"unlimited":["X","T"],"deflate":2}},
+		"signal":{"dtype":"uint8","shape":["T","X",2],"storage":{"chunks":[2,2,1],"unlimited":["X","T"],"deflate":2,"fletcher32":true}},
 		"calibration":{"dtype":"uint8","shape":[2,"X"],"storage":{"chunks":[1,2],"unlimited":["X"]}},
 		"empty":{"dtype":"uint8","shape":["T","Z"],"storage":{"chunks":[2,3],"unlimited":["T","Z"]}}
 	}}`), &doc); err != nil {
@@ -68,6 +68,9 @@ func TestUnlimitedRecording(t *testing.T) {
 				t.Fatal(err)
 			}
 			ds := obj.Dataset
+			if tc.path == "/signal" && (len(ds.Filters) != 2 || ds.Filters[0].ID != 1 || ds.Filters[1].ID != 3) {
+				t.Fatal(ds.Filters)
+			}
 			if ds.Index != tc.index || !slices.Equal(ds.Space.Max, tc.max) || !slices.Equal(ds.Space.Shape, tc.shape) {
 				t.Fatal(tc.path, ds)
 			}

@@ -114,6 +114,54 @@ func TestWriteNumeric(t *testing.T) {
 	}
 }
 
+func TestFletcher32(t *testing.T) {
+	// Odd-sized tiles, a hole, and a padded final tile.
+	raw := []byte{12, 34, 56, 0, 0, 0, 78, 90}
+	for _, chunk := range []uint64{3, 8} {
+		t.Run(fmt.Sprint(chunk), func(t *testing.T) {
+			v := &Values{Type: Datatype{Class: "uint", Size: 1}, Shape: []uint64{8}, Raw: bytes.Clone(raw)}
+			n := &Node{Data: v, Chunks: []uint64{chunk}, Fletcher32: true}
+			file := writeTestFile(t, &Node{Children: map[string]*Node{"x": n}})
+			if !bytes.Equal(v.Raw, raw) {
+				t.Fatal("modified caller input")
+			}
+			m := inspectFile(t, file)
+			ds := at(t, m, "/x").Dataset
+			if len(ds.Filters) != 1 || ds.Filters[0].ID != 3 || ds.Filters[0].Flags != 0 {
+				t.Fatal(ds.Filters)
+			}
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pos := bytes.Index(data, raw[:chunk])
+			if pos < 0 {
+				t.Fatal("missing first tile")
+			}
+			for _, off := range []int{pos, pos + int(chunk)} {
+				data[off] ^= 1
+				src := Source{Reader: bytes.NewReader(data), Size: uint64(len(data)), Limit: 1 << 20}
+				if chunk == 3 {
+					got, err := m.Read(src, "/x", &Selection{Start: []uint64{3}, Count: []uint64{5}}, 1<<20)
+					if err != nil || !bytes.Equal(got.Raw, raw[3:]) {
+						t.Fatal(got, err)
+					}
+				}
+				_, err = m.Read(src, "/x", nil, 1<<20)
+				var loc *Error
+				if !errors.Is(err, ErrChecksum) || !errors.As(err, &loc) || loc.Path != "/x" || loc.Offset != uint64(pos) {
+					t.Fatal(err)
+				}
+				data[off] ^= 1
+			}
+			checkFillBytes(t, file, raw)
+			repacked := filepath.Join(t.TempDir(), "native.h5")
+			referenceTool(t, "h5repack", "-L", "-f", "/x:FLET", file, repacked)
+			checkFillBytes(t, repacked, raw)
+		})
+	}
+}
+
 func TestDecimalWriter(t *testing.T) {
 	v := &Values{Type: Datatype{Class: "float", Size: 8}, Shape: []uint64{25}}
 	for _, x := range []float64{-2.123456789012345, 0, 0.000000012, 1.432156789012345, 1.125, -1.125, 4, 1.01, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, -1.7} {
@@ -126,6 +174,7 @@ func TestDecimalWriter(t *testing.T) {
 		t.Run(fmt.Sprint(digits), func(t *testing.T) {
 			level := 4
 			node.ScaleOffset = &digits
+			node.Fletcher32 = true
 			node.Shuffle = true
 			node.Deflate = &level
 			dst := writeTestFile(t, root)

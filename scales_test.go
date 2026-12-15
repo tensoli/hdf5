@@ -89,7 +89,7 @@ func TestNetCDFScaleOutput(t *testing.T) {
 	for _, model := range []string{"netCDF-4", "netCDF-4 classic model"} {
 		t.Run(model, func(t *testing.T) {
 			x := map[string]any{"shape": []any{"X"}, "dtype": "int32", "scale": "x"}
-			storage := map[string]any{"chunks": []any{1, 2}, "shuffle": true, "deflate": 2, "unlimited": []any{"T"}}
+			storage := map[string]any{"chunks": []any{1, 2}, "shuffle": true, "deflate": 2, "fletcher32": true, "unlimited": []any{"T"}}
 			xDim, signal := "x = 3 ;", "signal = 1, 2, 3, 4, 5, 6 ;"
 			if model == "netCDF-4" {
 				x["storage"] = map[string]any{"chunks": []any{2}, "unlimited": []any{"X"}}
@@ -130,11 +130,14 @@ func TestNetCDFScaleOutput(t *testing.T) {
 			if err != nil || strings.TrimSpace(string(out)) != model {
 				t.Fatalf("%v: %s", err, out)
 			}
-			out, err = exec.Command("ncdump", file).CombinedOutput()
+			out, err = exec.Command("ncdump", "-s", file).CombinedOutput()
 			if err != nil {
 				t.Fatalf("%v: %s", err, out)
 			}
 			s := strings.Join(strings.Fields(string(out)), " ")
+			if !strings.Contains(s, `signal:_Fletcher32 = "true"`) {
+				t.Fatal(s)
+			}
 			for _, want := range []string{"time = UNLIMITED ; // (2 currently)", xDim, "int signal(time, x)", "int time(time)", "int x(x)", "time = 10, 20 ;", "x = 2, 4, 6 ;", signal} {
 				if !strings.Contains(s, want) {
 					t.Fatalf("missing %q: %s", want, s)

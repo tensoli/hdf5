@@ -96,7 +96,8 @@ numerical data, packed compounds, enums, tagged opaque values, arrays, fixed and
 and typed variable-length sequences. Variable-length compound fields require
 zero-initialized records. It supports
 contiguous data and [multidimensional tiles](schema.md#multidimensional-chunks), including decimal scale-offset
-for float64, shuffle and deflate. The writer skips [fill-only
+for float64, shuffle, deflate and optional Fletcher32 checksums in that
+order. The writer skips [fill-only
 storage](schema.md#sparse-storage). Arbitrary edits of existing archives
 are outside this profile.
 

@@ -21,6 +21,7 @@ type storage struct {
 	chunks      []axis
 	unlimited   uint32
 	shuffle     bool
+	fletcher32  bool
 	deflate     *int
 	scaleOffset *int
 	fill        any
@@ -56,12 +57,16 @@ func parseStorage(doc map[string]any) (storage, error) {
 				return st, errors.New("storage.unlimited requires 1–32 dimension names")
 			}
 			unlimited = names
-		case "shuffle":
+		case "shuffle", "fletcher32":
 			b, ok := x.(bool)
 			if !ok {
-				return st, errors.New("shuffle must be boolean")
+				return st, fmt.Errorf("%s must be boolean", key)
 			}
-			st.shuffle = b
+			if key == "shuffle" {
+				st.shuffle = b
+			} else {
+				st.fletcher32 = b
+			}
 		case "scale_offset":
 			n, err := unsignedNumber(x)
 			if err != nil || n > 15 || doc["dtype"] != "float64" || m["fill"] != nil {
@@ -85,7 +90,7 @@ func parseStorage(doc map[string]any) (storage, error) {
 			return st, fmt.Errorf("unknown storage setting %q", key)
 		}
 	}
-	if (len(unlimited) > 0 || st.shuffle || st.deflate != nil || st.scaleOffset != nil) && len(st.chunks) == 0 {
+	if (len(unlimited) > 0 || st.shuffle || st.fletcher32 || st.deflate != nil || st.scaleOffset != nil) && len(st.chunks) == 0 {
 		return st, errors.New("storage.chunks is required")
 	}
 	if len(st.chunks) > 0 {
@@ -501,6 +506,7 @@ func (in planner) dataset(path string, doc map[string]any, node *format.Node, at
 		return err
 	}
 	node.Deflate, node.Shuffle = st.deflate, st.shuffle
+	node.Fletcher32 = st.fletcher32
 	node.Unlimited = st.unlimited
 	node.ScaleOffset = st.scaleOffset
 	v := in.Values[path]

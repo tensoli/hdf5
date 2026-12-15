@@ -207,6 +207,12 @@ func TestCreateMeasurement(t *testing.T) {
 }
 
 func TestStorageSettings(t *testing.T) {
+	for _, flag := range []any{true, false, "true", 1, nil} {
+		_, err := Compile(map[string]any{"shape": []any{3}, "storage": map[string]any{"fletcher32": flag}})
+		if (err == nil) != (flag == false) {
+			t.Fatalf("unchunked fletcher32=%v: %v", flag, err)
+		}
+	}
 	decimal := strings.NewReplacer(`"float32"`, `"float64"`, `"fill":0`, `"scale_offset":7`).Replace(measurement)
 	plan7, err := compile(t, decimal).Plan(Inputs{Dimensions: map[string]uint64{"N": 129, "C": 2}})
 	if err != nil {
@@ -224,6 +230,7 @@ func TestStorageSettings(t *testing.T) {
 		{`"unlimited":["N"]`, `"unlimited":[]`},
 		{`"unlimited":["N"]`, `"unlimited":["N",2]`},
 		{`"shuffle":true`, `"other":true`},
+		{`"shuffle":true`, `"fletcher32":1`},
 	} {
 		var doc map[string]any
 		if err := json.Unmarshal([]byte(strings.Replace(measurement, tc.from, tc.to, 1)), &doc); err != nil {

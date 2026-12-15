@@ -64,7 +64,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		}
 	}
 	if !chunked {
-		if node.Unlimited != 0 || node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil {
+		if node.Unlimited != 0 || node.filtered() {
 			return ErrInvalid
 		}
 		addr := uint64(Undefined)
@@ -125,6 +125,10 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		pipeline[1]++
 		pipeline = append(pipeline, 1, 0, 1, 0, 1, 0)
 		pipeline.u32(uint64(*node.Deflate))
+	}
+	if node.Fletcher32 {
+		pipeline[1]++
+		pipeline = append(pipeline, 3, 0, 0, 0, 0, 0)
 	}
 	if pipeline[1] > 0 {
 		if err := msgs.message(11, pipeline); err != nil {
@@ -196,7 +200,16 @@ func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
 	if err != nil {
 		return err
 	}
-	index.entries = append(index.entries, chunkRef{addr, uint64(len(p)), 0})
+	if node.Fletcher32 {
+		// A tile may alias the next row in the caller's buffer. Write the
+		// trailer separately rather than appending into spare capacity.
+		var trailer [4]byte
+		binary.LittleEndian.PutUint32(trailer[:], fletcher32(p))
+		if _, err = w.emit(trailer[:]); err != nil {
+			return err
+		}
+	}
+	index.entries = append(index.entries, chunkRef{addr, w.end - addr, 0})
 	return nil
 }
 
@@ -268,8 +281,12 @@ type chunkIndex struct {
 	entries  []chunkRef
 }
 
+func (n *Node) filtered() bool {
+	return n.Shuffle || n.Deflate != nil || n.ScaleOffset != nil || n.Fletcher32
+}
+
 func (n *Node) chunkIndex(size int) chunkIndex {
-	return chunkIndex{size: size, filtered: n.Shuffle || n.Deflate != nil || n.ScaleOffset != nil}
+	return chunkIndex{size: size, filtered: n.filtered()}
 }
 
 func (idx chunkIndex) encoding() (kind, width byte) {
