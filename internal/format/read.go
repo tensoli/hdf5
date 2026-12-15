@@ -297,13 +297,13 @@ func (v *Values) Strings() ([]string, error) {
 	return result, nil
 }
 
-type number interface {
+type Number interface {
 	uint8 | uint16 | uint32 | uint64 | int8 | int16 | int32 | int64 | float32 | float64
 }
 
 // Numbers requires an exact storage type. In particular, large uint64
 // offsets are never converted through float64.
-func Numbers[T number](v *Values) ([]T, error) {
+func Numbers[T Number](v *Values) ([]T, error) {
 	var zero T
 	class := "uint"
 	switch any(zero).(type) {

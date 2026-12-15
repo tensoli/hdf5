@@ -34,3 +34,10 @@ producers to repeat layout choices in Go. Keep `default` for initialization
 and `fill` for storage. Validation remains independent of physical layout.
 Write modern HDF5 structures and accept the older encodings required by
 the original producer files.
+
+## 2026-12-15 — Bind metadata to a source (accepted)
+
+Expose a single `hdf5` package with a [snapshot reader](README.md#go-api).
+Keeping the source with inspected metadata prevents callers from accidentally
+supplying a different file to each read. Applications retain handle ownership
+and inspect again after a flush.

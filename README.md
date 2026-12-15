@@ -9,7 +9,7 @@ using shared schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** Phase 7 streaming writer implemented. The local Go module `hdf5`
+**Status:** Phase 8 application integration in progress. The local Go module `hdf5`
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
@@ -19,11 +19,36 @@ compound field projection and bounded previews. The [schema engine](schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
 creates files from explicit object trees or [schema settings](schema.md#creation).
 The [recorder](schema.md#recording) checks coordinated append batches and
-publishes readable snapshots on flush. Public API and application integration
-are pending. See [reader limits](compatibility.md#dataset-reader).
+publishes readable snapshots on flush. See [reader limits](compatibility.md#dataset-reader).
 
 See the [application requirements](requirements.md), [compatibility
 study](compatibility.md) and [decision log](DECISIONS.md) for scope.
+
+## Go API
+
+Use Go 1.27 and include the local `hdf5` module in your Go workspace.
+Import `hdf5`. There is no published module version yet.
+
+```go
+src := hdf5.Source{Reader: f, Size: uint64(info.Size()), Limit: 8 << 20}
+r, err := hdf5.Inspect(src, 8 << 20)
+if err != nil { return err }
+sel := hdf5.Selection{Start: []uint64{127, 0}, Count: []uint64{2, 2}}
+v, err := r.Read("/pda/scan", &sel, 8 << 20)
+if err != nil { return err }
+samples, err := hdf5.Numbers[float64](v)
+```
+
+`f` is an `io.ReaderAt`; `info` is its file info. Keep the input stable
+and inspect again after a flush. `Limit` bounds individual blocks and
+results; method budgets bound cumulative reads in bytes. Use `Lookup`
+for metadata, `Preview` for small values and `Values.Field` or
+`Values.Strings` for compound or string data. See the [runnable example](hdf5_test.go).
+
+`hdf5.Compile(doc)` accepts a parsed [schema](schema.md). Use `Validate`
+on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`
+with `hdf5.Inputs{Dimensions: ..., Values: ...}`. For [recording](schema.md#recording)
+use `Append`, `Flush` and `Finish`; close the file in the application.
 
 ## Development
 
