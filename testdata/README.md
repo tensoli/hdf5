@@ -25,6 +25,27 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## NetCDF-4
+
+Run `CGO_ENABLED=0 go test -count=1 -v ./internal/format -run TestNetCDFReference`
+with `ncgen`, `ncdump` and `h5dump` on `PATH`. See the
+[baseline and gaps](../compatibility.md#netcdf-4). The test generates fresh
+originals without repacking. Missing tools and known unsupported cases are
+reported as skips, not verified support.
+
+The [CDL inputs](netcdf/) use `ncgen -k nc7` for `classic` and `-k nc4`
+for the enhanced model. [Generated cases](../internal/format/netcdf_test.go)
+add 256 attributes, a 70,000-byte text attribute or 256 extra datasets.
+The test runs `ncdump -s` and `h5dump -pBH` and compares supported fixed
+payloads with `h5dump -b FILE` and strings with their source literals.
+For example, using a fresh output path:
+
+```sh
+ncgen -k nc7 -o classic.nc testdata/netcdf/classic.cdl
+ncdump -s classic.nc
+h5dump -pBH classic.nc
+```
+
 ## Cross-chunk reference reads
 
 Run in this directory:

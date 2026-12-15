@@ -5,6 +5,29 @@ The profile below is based on the
 HDF5 2.3.0. All originals have superblock v2, 8-byte offsets and lengths,
 object headers v2 and layout messages v3.
 
+## NetCDF-4
+
+Initial [reference corpus](testdata/README.md#netcdf-4), generated with
+NetCDF 4.10.1 and HDF5 2.3.0. The seven checked-in CDL cases produced
+superblock v2. These are reader observations, not writer acceptance.
+
+| Case | Observed result |
+|---|---|
+| classic | Reads scalar, character and coordinate data and filtered `[2,2]` chunks crossing both axes, including partial edges. |
+| groups | Reads nested numeric and variable string data. Scale associations are not resolved. |
+| numeric | Reads all integer widths, float32/64, including big-endian int16 and float64. |
+| unlimited | Reads `[2,3]` with both maxima unlimited. Like classic, layout v3 uses a v1 chunk B-tree, not a v2 index. |
+| sparse | Inspection succeeds; both unallocated contiguous and chunked reads fail. |
+| vlen, types | Committed types are misclassified as incomplete datasets before value decoding. |
+| dense, large | Inspection rejects dense attributes for both many small attributes and a single large one. |
+| links | Inspection rejects the indirect fractal heap. |
+
+`DIMENSION_LIST` uses variable-length object references; `REFERENCE_LIST`
+uses compound records containing references. Reading numeric values does
+not establish reference resolution. For variable-length decoding in isolation,
+use anonymous HDF5 types before testing named types. Writer acceptance requires
+independent logical comparisons for both models; it remains unverified.
+
 ## Metadata reader
 
 `internal/format.Inspect` reads superblock v2/v3 with 8-byte offsets and

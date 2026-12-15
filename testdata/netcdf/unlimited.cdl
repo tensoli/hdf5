@@ -1,0 +1,10 @@
+netcdf unlimited {
+dimensions:
+  a = UNLIMITED ;
+  b = UNLIMITED ;
+variables:
+  int grid(a,b) ;
+    grid:_ChunkSizes = 1,2 ;
+data:
+  grid = {1,2,3}, {4,5,6} ;
+}

@@ -1,0 +1,26 @@
+netcdf numeric {
+variables:
+  byte i8 ;
+  ubyte u8 ;
+  short i16 ;
+    i16:_Endianness = "big" ;
+  ushort u16 ;
+  int i32 ;
+  uint u32 ;
+  int64 i64 ;
+  uint64 u64 ;
+  float f32 ;
+  double f64 ;
+    f64:_Endianness = "big" ;
+data:
+  i8 = -2 ;
+  u8 = 255UB ;
+  i16 = -257 ;
+  u16 = 65534US ;
+  i32 = -65537 ;
+  u32 = 4294967294U ;
+  i64 = -4294967297LL ;
+  u64 = 18446744073709551613ULL ;
+  f32 = 1.25 ;
+  f64 = -2.5 ;
+}

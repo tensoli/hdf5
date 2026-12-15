@@ -57,6 +57,12 @@ to prioritize work.
   Record producer version, acquisition mode, relevant encodings and the
   reference tool version for each fixture when known. Preserve originals.
   Test repacked copies separately and report any conversion requirement.
+- Check generic HDF5 changes against the [NetCDF-4 corpus](testdata/README.md#netcdf-4).
+  Keep producer conventions in fixtures and callers. For both models, verify
+  original inputs and independently check Go-created files with `ncdump`
+  and HDF5 tools. Compare dimensions, associations, types, order and values;
+  opening a file is insufficient. Report skipped cases and remove each
+  known-gap skip when coverage lands.
 - Modernize synthetic application test fixtures with `h5repack`. Verify
   the resulting headers, indexes, links and values with independent tools.
   Do not implement legacy encodings solely for TIS, TUP or TOM test data.

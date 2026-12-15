@@ -4,6 +4,23 @@ The following describes existing application behavior and the checks needed
 to replace its HDF5 operations. Source identifiers refer to the revisions
 in the [fixture inventory](testdata/README.md).
 
+## NetCDF-4 interoperability
+
+Target HDF5 storage used by both NetCDF-4 models. Read original files and
+create logically equivalent files from caller-supplied definitions. Require:
+
+- Object references, dimension scales and ordered links and attributes,
+  including dense metadata and large attributes.
+- Committed types, enums, opaque values, arrays, compounds and variable-length
+  values in datasets and attributes, including nested members.
+- Arbitrary chunk shapes, per-axis maximum extents, multiple unlimited axes,
+  sparse storage and fill values, shuffle, deflate and Fletcher32.
+- Bounded full and selected reads, independent verification of generated
+  files and explicit errors for unsupported encodings and filters.
+
+Track [observations](compatibility.md#netcdf-4) separately from these goals.
+Classic CDF binary formats are distinct from the HDF5-based classic model.
+
 ## TIS
 
 Sources: `server/record_hdf5.go`, `recording.go`, `recording_scan.go` and

@@ -1,0 +1,11 @@
+netcdf vlen {
+types:
+  int(*) series ;
+dimensions:
+  n = 2 ;
+variables:
+  series data_values(n) ;
+    series data_values:example = {1,2} ;
+data:
+  data_values = {7,-8,9},{42} ;
+}

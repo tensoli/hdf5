@@ -1,5 +1,15 @@
 # HDF5 decisions
 
+## 2026-12-15 — NetCDF-4 interoperability (accepted)
+
+Use both NetCDF-4 classic model and enhanced model files as independent
+read and creation targets alongside TIS, TUP and TOM. Implement generic
+HDF5 features, including dimension scales, rather than a NetCDF API or
+schema dialect. Callers supply application metadata. This keeps the runtime
+pure Go and makes the same storage capabilities available to other users.
+Use NetCDF tools only for verification. Track [coverage](compatibility.md#netcdf-4)
+by encoding and distinguish reading from creation.
+
 ## 2026-12-15 — Create linked files in Go (accepted)
 
 `Inputs.Links` names hard, soft and external links for `Create`. This

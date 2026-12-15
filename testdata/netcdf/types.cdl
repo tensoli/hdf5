@@ -1,0 +1,11 @@
+netcdf types {
+types:
+  short enum state { off = -1, on = 1 } ;
+  opaque(2) token ;
+  compound point { int id; float xy(2); };
+  compound record { point position; state status; token key; };
+variables:
+  record item ;
+data:
+  item = {{3,{1.5,2.5}},on,0X1234} ;
+}

@@ -1,0 +1,21 @@
+netcdf groups {
+dimensions:
+  x = 2 ;
+variables:
+  int x(x) ;
+data:
+  x = 10,20 ;
+group: run {
+  variables:
+    string label(x) ;
+      string label:aliases = "a","b" ;
+  data:
+    label = "first","second" ;
+  group: nested {
+    variables:
+      int signal(x) ;
+    data:
+      signal = 7,8 ;
+  }
+}
+}

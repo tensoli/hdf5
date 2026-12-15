@@ -1,0 +1,20 @@
+netcdf classic {
+dimensions:
+  t = UNLIMITED ;
+  x = 3 ;
+variables:
+  int t(t) ;
+  float sample(t,x) ;
+    sample:units = "counts" ;
+    sample:_ChunkSizes = 2, 2 ;
+    sample:_Shuffle = "true" ;
+    sample:_DeflateLevel = 2 ;
+    sample:_Fletcher32 = "true" ;
+  char label(x) ;
+  double gain ;
+data:
+  t = 0, 1, 2 ;
+  sample = 1,2,3,4,5,6,7,8,9 ;
+  label = "abc" ;
+  gain = 0.5 ;
+}

@@ -28,6 +28,11 @@ publishes readable snapshots on flush. See [reader limits](compatibility.md#data
 See the [application requirements](requirements.md), [compatibility
 study](compatibility.md) and [decision log](DECISIONS.md) for scope.
 
+Reading and creating [NetCDF-4-compatible HDF5 files](compatibility.md#netcdf-4)
+is an additional target, currently **partial**. Applications supply the
+conventions. The [reference tests](testdata/README.md#netcdf-4) exercise
+the ordinary HDF5 reader; there is no NetCDF runtime dependency.
+
 ## Go API
 
 Use Go 1.27 or later with Git access to the private repository. From your

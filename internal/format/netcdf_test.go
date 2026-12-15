@@ -1,0 +1,144 @@
+package format
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Keep the producer and its conventions entirely in the reference tests.
+func netCDFFile(t *testing.T, name string) string {
+	t.Helper()
+	dir := t.TempDir()
+	cdl := filepath.Join("..", "..", "testdata", "netcdf", name+".cdl")
+	kind := "nc4"
+	switch name {
+	case "classic":
+		kind = "nc7"
+	case "dense", "large", "links":
+		var b strings.Builder
+		b.WriteString("netcdf metadata {\nvariables:\nint value ;\n")
+		switch name {
+		case "dense":
+			for i := range 256 {
+				fmt.Fprintf(&b, "value:a%d = %d ;\n", i, i)
+			}
+		case "large":
+			fmt.Fprintf(&b, "value:text = %q ;\n", strings.Repeat("x", 70000))
+		case "links":
+			for i := range 256 {
+				fmt.Fprintf(&b, "int extra%d ;\n", i)
+			}
+		}
+		b.WriteString("data:\nvalue = 42 ;\n}\n")
+		cdl = filepath.Join(dir, name+".cdl")
+		if err := os.WriteFile(cdl, []byte(b.String()), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(dir, name+".nc")
+	referenceTool(t, "ncgen", "-k", kind, "-o", file, cdl)
+	return file
+}
+
+func TestNetCDFReference(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		paths []string
+	}{
+		{"classic", []string{"/sample", "/t", "/label", "/gain"}},
+		{"groups", []string{"/run/label", "/run/nested/signal"}},
+		{"numeric", []string{"/i8", "/u8", "/i16", "/u16", "/i32", "/u32", "/i64", "/u64", "/f32", "/f64"}},
+		{"unlimited", []string{"/grid"}},
+		{"sparse", []string{"/tiled", "/contiguous"}},
+		{"vlen", []string{"/data_values"}},
+		{"types", []string{"/item"}},
+		{"dense", []string{"/value"}},
+		{"large", []string{"/value"}},
+		{"links", []string{"/value"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := netCDFFile(t, tc.name)
+			referenceTool(t, "ncdump", "-s", file)
+			referenceTool(t, "h5dump", "-pBH", file)
+			src := sourceFile(t, file)
+			m, err := Inspect(src, 8<<20)
+			if err != nil {
+				var e *Error
+				if errors.As(err, &e) {
+					switch tc.name {
+					case "vlen", "types":
+						if e.Op == "missing dataset message" && slices.Contains([]string{"/series", "/record", "/point", "/state", "/token"}, e.Path) {
+							t.Skipf("committed datatype: %v", err)
+						}
+					case "dense", "large":
+						if e.Op == "dense attributes" && errors.Is(err, ErrUnsupported) {
+							t.Skip(err)
+						}
+					case "links":
+						if e.Op == "indirect fractal heap" && errors.Is(err, ErrUnsupported) {
+							t.Skip(err)
+						}
+					}
+				}
+				t.Fatal(err)
+			}
+			switch tc.name {
+			case "classic":
+				s := &Selection{Start: []uint64{1, 1}, Count: []uint64{2, 2}}
+				v, err := m.Read(src, "/sample", s, 8<<20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, err := Numbers[float32](v); err != nil || !slices.Equal(got, []float32{5, 6, 8, 9}) {
+					t.Fatal(got, err)
+				}
+			case "unlimited":
+				space := at(t, m, "/grid").Dataset.Space
+				if !slices.Equal(space.Shape, []uint64{2, 3}) || !slices.Equal(space.Max, []uint64{Undefined, Undefined}) {
+					t.Fatal(space)
+				}
+			case "dense":
+				if len(at(t, m, "/value").Attributes) != 256 {
+					t.Fatal("missing attributes")
+				}
+			case "large":
+				if !slices.Equal(at(t, m, "/value").Attributes["text"].Strings, []string{strings.Repeat("x", 70000)}) {
+					t.Fatal("large attribute mismatch")
+				}
+			case "links":
+				for i := range 256 {
+					at(t, m, fmt.Sprintf("/extra%d", i))
+				}
+			}
+			for _, path := range tc.paths {
+				t.Run(path[1:], func(t *testing.T) {
+					v, err := m.Read(src, path, nil, 8<<20)
+					if err != nil {
+						if tc.name == "sparse" && errors.Is(err, ErrUnsupported) {
+							t.Skip(err)
+						}
+						t.Fatal(path, err)
+					}
+					if path == "/run/label" {
+						if s, err := v.Strings(); err != nil || !slices.Equal(s, []string{"first", "second"}) {
+							t.Fatal(s, err)
+						}
+						return
+					}
+					out := filepath.Join(t.TempDir(), "payload")
+					referenceTool(t, "h5dump", "-d", path, "-b", "FILE", "-o", out, file)
+					want, err := os.ReadFile(out)
+					if err != nil || !bytes.Equal(v.Raw, want) {
+						t.Errorf("%s: got %x, want %x (%v)", path, v.Raw, want, err)
+					}
+				})
+			}
+		})
+	}
+}

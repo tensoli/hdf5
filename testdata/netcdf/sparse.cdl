@@ -1,0 +1,11 @@
+netcdf sparse {
+dimensions:
+  x = 3 ;
+  y = 4 ;
+variables:
+  int tiled(x,y) ;
+    tiled:_FillValue = -42 ;
+    tiled:_ChunkSizes = 2,2 ;
+  float contiguous(x) ;
+    contiguous:_FillValue = -1.f ;
+}
