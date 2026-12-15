@@ -3,7 +3,7 @@
 `internal/schema` accepts the parsed mapping under TOM's
 `representations.hdf5`. The application selects the bound type revision,
 parses YAML or JSON and supplies the file. Validation is read-only and
-offline. The [SIR example](internal/schema/testdata/sir.json) is the same
+offline. The [SIR example](../internal/schema/testdata/sir.json) is the same
 schema used in TOM's documentation, serialized as JSON.
 
 An empty mapping checks the superblock and root group. A nonempty mapping

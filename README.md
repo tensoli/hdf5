@@ -10,50 +10,50 @@ schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** TIS, TUP and TOM integrations [verified offline](verification.md).
+**Status:** TIS, TUP and TOM integrations [verified offline](docs/verification.md).
 The `hdf5` package
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
 arrays. Compact and dense links and attributes are readable, including
-[indirect heaps and multilevel name indexes](compatibility.md#metadata-reader).
+[indirect heaps and multilevel name indexes](docs/compatibility.md#metadata-reader).
 The [internal dataset reader](internal/format/read.go) supports
 full and strided reads, typed numbers, strings, variable-length sequences,
-compound field projection and bounded previews. The [schema engine](schema.md)
+compound field projection and bounded previews. The [schema engine](docs/schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
-creates files from explicit object trees or [schema settings](schema.md#creation).
+creates files from explicit object trees or [schema settings](docs/schema.md#creation).
 It switches links and attributes independently to dense storage on the
 ninth entry or when an entry exceeds the compact message size limit.
 `Object.LinkOrder` and `Object.AttributeOrder` list local names in creation
-order, or `nil` when untracked. Set the corresponding [input maps](schema.md#creation-order)
+order, or `nil` when untracked. Set the corresponding [input maps](docs/schema.md#creation-order)
 to preserve order when writing. Use keyed `Object`, `Datatype` and `Inputs` literals.
-`Object.Datatype` identifies a [named datatype](schema.md#committed-datatypes).
+`Object.Datatype` identifies a [named datatype](docs/schema.md#committed-datatypes).
 `Datatype.Committed` gives its absolute path on the definition and on
 datasets and attributes that share it. Inline types have an empty path.
-For [opaque values](schema.md#opaque-values), `Datatype.Size` is the byte
+For [opaque values](docs/schema.md#opaque-values), `Datatype.Size` is the byte
 width, `Datatype.Tag` holds the tag and `Values.Raw` contains packed bytes.
-Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
+Uninitialized arrays use [sparse storage](docs/schema.md#sparse-storage).
 Explicit empty fills use `storage.fill: ""` for variable strings and
 `storage.fill: []` for variable-length sequences.
 Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.
-`storage.chunks` can [tile any axis](schema.md#multidimensional-chunks)
-for creation and recording. [`storage.unlimited`](schema.md#unlimited-dimensions)
+`storage.chunks` can [tile any axis](docs/schema.md#multidimensional-chunks)
+for creation and recording. [`storage.unlimited`](docs/schema.md#unlimited-dimensions)
 accepts one or more named axes. Appends grow only the leading axis.
 Set `storage.fletcher32: true` to checksum each stored chunk during
 creation and recording. Reads verify the selected chunks automatically.
 Chunk indexes are selected automatically. The reader follows fixed and
 extensible array pages and V2 chunk B-trees on demand. See [index
-selection and limits](compatibility.md#file-writer).
+selection and limits](docs/compatibility.md#file-writer).
 Chunked `float64` data supports decimal scale-offset (0–15 places)
 before shuffle and deflate.
-The [recorder](schema.md#recording) checks coordinated append batches and
-publishes readable snapshots on flush. See [reader limits](compatibility.md#dataset-reader).
+The [recorder](docs/schema.md#recording) checks coordinated append batches and
+publishes readable snapshots on flush. See [reader limits](docs/compatibility.md#dataset-reader).
 
-See the [application requirements](requirements.md), [compatibility
-study](compatibility.md) and [decision log](DECISIONS.md) for scope.
+See the [application requirements](docs/requirements.md), [compatibility
+study](docs/compatibility.md) and [decision log](DECISIONS.md) for scope.
 
-Reading and creating [NetCDF-4-compatible HDF5 files](compatibility.md#netcdf-4)
+Reading and creating [NetCDF-4-compatible HDF5 files](docs/compatibility.md#netcdf-4)
 is an additional target, currently **partial**. Applications supply the
 conventions. The [reference tests](testdata/README.md#netcdf-4) exercise
 the ordinary HDF5 reader; there is no NetCDF runtime dependency.
@@ -100,26 +100,29 @@ reference slot in a selection or attribute, or `(nil, nil)` for a null
 reference. For a variable-length element pass `&v.Sequences[j]`.
 Inspection charges retained hard-link paths to its byte budget.
 Use keyed `Values` literals: `Sequences` and `References` require migrating
-positional literals. See [object references](schema.md#object-references)
-and [sequence representation](schema.md#variable-length-sequences).
+positional literals. See [object references](docs/schema.md#object-references)
+and [sequence representation](docs/schema.md#variable-length-sequences).
 
 `r.DimensionScales(path, budget)` returns `*hdf5.DimensionScales` with
 `IsScale`, `Name` and one `Axis` per dimension. `Axis.Label` is the axis
 label and `Axis.Scales` lists attached dataset paths in order. The reader
 checks reciprocal references without loading coordinate arrays.
-Use [`scale` and `axes`](schema.md#dimension-scales) for creation and validation.
+Use [`scale` and `axes`](docs/schema.md#dimension-scales) for creation and validation.
 
-`hdf5.Compile(doc)` accepts a parsed [schema](schema.md). Use `Validate`
+`hdf5.Compile(doc)` accepts a parsed [schema](docs/schema.md). Use `Validate`
 on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`
-with `hdf5.Inputs{Dimensions: ..., Values: ...}`. For [recording](schema.md#recording)
+with `hdf5.Inputs{Dimensions: ..., Values: ...}`. For [recording](docs/schema.md#recording)
 use `Define` for late groups, `Append` for rows, `SetAttributes` for
 metadata changes, then `Flush` or `Finish`. Close the file in the application.
-Use keyed `Inputs` literals. For fixed datasets, [row sources](schema.md#row-sources)
+Use keyed `Inputs` literals. For fixed datasets, [row sources](docs/schema.md#row-sources)
 stream committed data directly from open files.
 `Create` also supports hard, soft and external links through
-[`Inputs.Links`](schema.md#creation), including hard links to ancestors.
+[`Inputs.Links`](docs/schema.md#creation), including hard links to ancestors.
 
 ## Development
+
+Run commands from the module root. `tests/` exercises the public API;
+the root test file supplies the runnable package example.
 
 Use Go 1.27 or later. The binary reader uses only the standard library.
 Validation uses [TOM's two schema dependencies](DECISIONS.md#2026-12-15--reuse-toms-validation-dependencies-accepted).
@@ -144,7 +147,7 @@ all six originals with files recreated by the Go writer. The recording tests
 also replay TIS profile raw data and TUP boundary scans across three flushes,
 checking each published prefix with `h5dump` and final data with `h5diff`. Use
 `go test -v ./...` to see skipped reference checks. The [NetCDF-4
-corpus](compatibility.md#netcdf-4) also checks both models with `ncgen`,
+corpus](docs/compatibility.md#netcdf-4) also checks both models with `ncgen`,
 `ncdump` and HDF5 tools, including complete logical comparisons after
 rewriting all ten files.
 
@@ -177,7 +180,7 @@ writes, partial reads, extendible datasets and coordinated appends.
 
 Earlier producers used some older structures. `h5repack --latest` alone
 retained most v1 chunk indexes in the fixture corpus. See the
-[conversion results](compatibility.md#conversion-experiment) before repacking.
+[conversion results](docs/compatibility.md#conversion-experiment) before repacking.
 Broad legacy support, arbitrary file restructuring and schema inference
 are outside the initial scope unless an application requires them.
 

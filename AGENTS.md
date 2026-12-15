@@ -21,8 +21,8 @@ to prioritize work.
 - Inventory actual producer files and consumer requirements before fixing
   the supported format profile. Identify unsupported encodings explicitly
   in errors; never silently omit unsupported data during validation.
-- Use [application requirements](requirements.md) and the [compatibility
-  study](compatibility.md) to distinguish observed encodings from proposals.
+- Use [application requirements](docs/requirements.md) and the [compatibility
+  study](docs/compatibility.md) to distinguish observed encodings from proposals.
   Preserve TOM's existing schema behavior and acceptance tests when
   extracting the validator. Review creation extensions separately.
 - Keep application-specific structures in shared schema files. Use the
@@ -30,9 +30,9 @@ to prioritize work.
   Keep schema-free inspection possible. Distinguish validation constraints
   from the concrete choices needed to create a file.
 - Keep `internal/format` independent of `internal/schema`. Check changes
-  to the [validator](schema.md) against TOM's positive and negative cases.
+  to the [validator](docs/schema.md) against TOM's positive and negative cases.
   Inspect arrays by metadata and read scalar values independently of previews.
-- Keep [storage settings](schema.md#creation) independent of validation.
+- Keep [storage settings](docs/schema.md#creation) independent of validation.
   Use fresh staging files and check generated files with external HDF5
   readers, including attribute discovery and cross-chunk reads.
 - Preflight complete append batches before changing buffers or file contents.
@@ -44,6 +44,9 @@ to prioritize work.
   adding dependencies or changing architectural boundaries.
 
 ## Verification
+
+- Put public API tests and benchmarks in `tests/`. Keep runnable package
+  examples beside `hdf5.go` so Go documentation associates them with the API.
 
 - Commit each completed phase after verification, including its tests and
   documentation. Continue to the next phase unless a review decision is
@@ -81,6 +84,9 @@ to prioritize work.
   operation. Unit tests and successful builds alone do not prove integration.
 
 ## Documentation
+
+Keep topic references and the schema definition in `docs/`. Keep project
+metadata at the root and fixture notes in `testdata/README.md`.
 
 Keep `README.md` and `AGENTS.md` current in the same change as the behavior
 or conventions they describe. Update the README with supported features,

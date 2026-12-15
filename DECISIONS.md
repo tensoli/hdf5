@@ -5,7 +5,7 @@
 Accept `storage.fill: ""` for variable strings and `storage.fill: []` for
 sequences. Preserve the distinction between a default fill and an explicit
 empty value when writing sparse data and recording partial chunks.
-See [sparse storage](schema.md#sparse-storage).
+See [sparse storage](docs/schema.md#sparse-storage).
 
 ## 2026-12-15 — Optional Fletcher32 writing (accepted)
 
@@ -17,7 +17,7 @@ Leave it off by default to preserve existing pipelines.
 
 Expose opaque byte width and tag. Keep schema-generated compound layout
 and enum ordering implicit: deterministic name order requires no extra
-offset or ordering settings. See [opaque values](schema.md#opaque-values).
+offset or ordering settings. See [opaque values](docs/schema.md#opaque-values).
 
 ## 2026-12-15 — Committed datatypes (accepted)
 
@@ -25,14 +25,14 @@ Expose named objects through `Object.Datatype` and retain the resolved
 structure plus `Datatype.Committed` on uses. Support explicit identity
 constraints for datasets and attributes because equal inline copies do
 not share an object. Reuse hard-link traversal and address reservation.
-See [schema](schema.md#committed-datatypes).
+See [schema](docs/schema.md#committed-datatypes).
 
 ## 2026-12-15 — Multiple unlimited schema dimensions (accepted)
 
 Extend `storage.unlimited` to select multiple named axes in any order.
 Unlisted maxima equal initial extents. Keep the row-based `Append`
 contract and separate validation of current dimensions from storage.
-See [schema examples](schema.md#unlimited-dimensions).
+See [schema examples](docs/schema.md#unlimited-dimensions).
 
 ## 2026-12-15 — Automatic chunk indexes (accepted)
 
@@ -40,7 +40,7 @@ Select the index from the tile grid and unlimited axes. Support paging,
 indirect blocks and V2 chunk trees for reading and writing instead of
 retaining direct-block writer limits. Keep physical index choices out
 of schemas. Read only the required array pages or tree branches. See
-[writer limits](compatibility.md#file-writer).
+[writer limits](docs/compatibility.md#file-writer).
 
 ## 2026-12-15 — Multidimensional tiles (accepted)
 
@@ -48,7 +48,7 @@ Allow `storage.chunks` to tile every axis for creation and recording,
 rather than restricting recording to full-width chunks. Keep row-major
 inputs and leading-axis appends. Retain one incomplete band per stream
 so snapshots can pad edges without committing incomplete tiles. See
-[limits and examples](schema.md#multidimensional-chunks).
+[limits and examples](docs/schema.md#multidimensional-chunks).
 
 ## 2026-12-15 — Automatic sparse storage (accepted)
 
@@ -56,7 +56,7 @@ Use the existing `storage.fill` and HDF5 default fill instead of adding
 a sparse switch. Preserve the logical shape and omit fill-only chunks
 before filtering. Compare packed bytes to preserve signed zeros and NaN
 payloads. Read missing regions from physical fill metadata independently
-of application attributes. See [sparse storage](schema.md#sparse-storage).
+of application attributes. See [sparse storage](docs/schema.md#sparse-storage).
 
 ## 2026-12-15 — Explicit creation order (accepted)
 
@@ -64,7 +64,7 @@ Use optional `LinkOrder` and `AttributeOrder` maps in `Inputs` and local
 name slices on `Object`. Maps alone lose insertion order, and always
 sorting names cannot reproduce producer order. Preserve untracked behavior
 by default. Positional literals must switch to keyed fields. See
-[creation order](schema.md#creation-order).
+[creation order](docs/schema.md#creation-order).
 
 ## 2026-12-15 — Automatic dense metadata (accepted)
 
@@ -76,7 +76,7 @@ settings or forcing callers to predict encoded sizes.
 
 ## 2026-12-15 — Generic HDF5 dimension scales (accepted)
 
-Expose `Reader.DimensionScales` and [schema `scale` and `axes`](schema.md#dimension-scales)
+Expose `Reader.DimensionScales` and [schema `scale` and `axes`](docs/schema.md#dimension-scales)
 instead of requiring callers to construct both sides of HDF5 scale
 associations. Validate labels and references by object identity. Keep
 dimension length constraints in `shape` and application conventions in
@@ -88,7 +88,7 @@ Use `Values.References` with absolute target paths and an empty string for
 null. `Reader.ResolveReference` returns the existing object identity. Raw
 addresses would couple callers to a particular file layout and prevent
 portable creation. Reserve target headers before encoding data so even
-compressed forward references and cycles work. See [scope and examples](schema.md#object-references).
+compressed forward references and cycles work. See [scope and examples](docs/schema.md#object-references).
 
 ## 2026-12-15 — Typed variable-length sequences (accepted)
 
@@ -97,7 +97,7 @@ types, extents and nesting. Keep `Variable` for strings and byte sequences.
 Positional `Values` literals must switch to keyed fields. Resolve typed
 attributes with `Reader.ReadAttribute(path, name, budget)` rather than
 expanding them during inspection. This shares the dataset representation
-and bounds heap work separately. See [examples](schema.md#variable-length-sequences).
+and bounds heap work separately. See [examples](docs/schema.md#variable-length-sequences).
 
 ## 2026-12-15 — NetCDF-4 interoperability (accepted)
 
@@ -106,7 +106,7 @@ read and creation targets alongside TIS, TUP and TOM. Implement generic
 HDF5 features, including dimension scales, rather than a NetCDF API or
 schema dialect. Callers supply application metadata. This keeps the runtime
 pure Go and makes the same storage capabilities available to other users.
-Use NetCDF tools only for verification. Track [coverage](compatibility.md#netcdf-4)
+Use NetCDF tools only for verification. Track [coverage](docs/compatibility.md#netcdf-4)
 by encoding and distinguish reading from creation.
 
 ## 2026-12-15 — Create linked files in Go (accepted)
@@ -130,7 +130,7 @@ Build a pure Go reader, writer and verifier with no runtime libhdf5 or cgo.
 Start with TIS, TUP and TOM instead of comprehensive historical HDF5
 coverage. Standard-tool interoperability and exercising all three applications
 are release requirements. This trades broad compatibility for a smaller
-initial implementation. The exact [reader profile](compatibility.md) is
+initial implementation. The exact [reader profile](docs/compatibility.md) is
 still under review.
 
 ## 2026-12-15 — Reuse TOM's schema work (accepted)
@@ -140,7 +140,7 @@ instead of introducing another schema language. Producers and TOM should
 share schema files. Extract the reusable validation logic, keeping TOM's
 type revisions and diagnostics at the application boundary. Validation
 does not uniquely specify file creation; review any additions separately.
-See [requirements](requirements.md#tom).
+See [requirements](docs/requirements.md#tom).
 
 ## 2026-12-15 — Reuse TOM's validation dependencies (accepted)
 
@@ -153,7 +153,7 @@ standard-library-only.
 
 ## 2026-12-15 — Shared creation settings (accepted)
 
-Use an optional [storage mapping](schema.md#creation) rather than requiring
+Use an optional [storage mapping](docs/schema.md#creation) rather than requiring
 producers to repeat layout choices in Go. Keep `default` for initialization
 and `fill` for storage. Validation remains independent of physical layout.
 Write modern HDF5 structures and accept the older encodings required by
@@ -176,7 +176,7 @@ return errors rather than falling back to a native implementation.
 
 ## 2026-12-15 — Fixed row sources (accepted)
 
-Supply [row sources](schema.md#row-sources) for packed or interleaved files.
+Supply [row sources](docs/schema.md#row-sources) for packed or interleaved files.
 This avoids mapping the whole spool or copying every channel into memory.
 Existing keyed `Inputs` literals still work; use keyed fields in place of
 positional literals.

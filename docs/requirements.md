@@ -2,7 +2,7 @@
 
 The following describes existing application behavior and the checks needed
 to replace its HDF5 operations. Source identifiers refer to the revisions
-in the [fixture inventory](testdata/README.md).
+in the [fixture inventory](../testdata/README.md).
 
 ## NetCDF-4 interoperability
 
@@ -109,7 +109,7 @@ creation parameters and storage settings separately from validation.
 
 ## Verification baseline
 
-Existing application tests passed offline for the [captured cases](testdata/README.md),
+Existing application tests passed offline for the [captured cases](../testdata/README.md),
 TUP independent channel timing, spool retention and viewer archives, and
 TOM's HDF5 store and CLI tests. TOM's example schema accepted `tis-sir.hd5`
 via `TOM_TEST_HDF5_RUN`. Temporary tests exercised TOM's existing open,

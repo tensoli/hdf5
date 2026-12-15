@@ -6,7 +6,7 @@ use loopback or generated data. No live instrument or service was involved.
 
 ## Compatibility
 
-- The original [producer corpus](testdata/README.md) and repacked copies
+- The original [producer corpus](../testdata/README.md) and repacked copies
   passed the library reference checks. TIS read all three original
   functions. TUP opened the three original runs, enumerated graphs and
   read the last PDA rows where present.

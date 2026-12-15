@@ -125,7 +125,7 @@ func checkNative(t *testing.T, source, file string) {
 	if _, err := exec.LookPath("h5cc"); err != nil {
 		t.Skip(err)
 	}
-	src, err := filepath.Abs(filepath.Join("testdata", source))
+	src, err := filepath.Abs(filepath.Join("..", "testdata", source))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,13 +1,13 @@
 # HDF5 compatibility study
 
 The profile below is based on the
-[six original files](testdata/README.md) and their repacked copies using
+[six original files](../testdata/README.md) and their repacked copies using
 HDF5 2.3.0. All originals have superblock v2, 8-byte offsets and lengths,
 object headers v2 and layout messages v3.
 
 ## NetCDF-4
 
-Initial [reference corpus](testdata/README.md#netcdf-4), generated with
+Initial [reference corpus](../testdata/README.md#netcdf-4), generated with
 NetCDF 4.10.1 and HDF5 2.3.0. The seven checked-in CDL cases produced
 superblock v2. These are reader observations, not writer acceptance.
 
@@ -28,15 +28,15 @@ uses compound records containing references. The classic case resolves
 `/sample` to `/t` and `/x` and checks the reverse reference from `/t`.
 For both models `ncdump` verifies the format,
 dimensions, axis associations, integer types and coordinate and matrix
-values of a [small Go-created file](scales_test.go) and [filtered matrices
-with one and two unlimited axes](internal/format/indexes_test.go).
+values of a [small Go-created file](../tests/scales_test.go) and [filtered matrices
+with one and two unlimited axes](../internal/format/indexes_test.go).
 
-All ten [corpus rewrites](testdata/README.md#netcdf-4) matched the original
+All ten [corpus rewrites](../testdata/README.md#netcdf-4) matched the original
 model and complete logical `ncdump` output and passed `h5diff`. The writer
 emits superblock v3 rather than v2. After accounting for that version,
 `ncdump -s` matched all ten files, including the explicit empty string
 and sequence fills in `groups` and `vlen`. Native HDF5 also verified
-[unwritten values](testdata/README.md#empty-variable-length-fills)
+[unwritten values](../testdata/README.md#empty-variable-length-fills)
 before and after appending data.
 
 ## Metadata reader

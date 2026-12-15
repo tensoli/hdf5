@@ -119,12 +119,12 @@ Build the producer with `h5cc` and pass a fresh output filename.
 
 Run `CGO_ENABLED=0 go test -count=1 -v ./internal/format -run TestNetCDFReference`
 with `ncgen`, `ncdump` and `h5dump` on `PATH`. See the
-[baseline and gaps](../compatibility.md#netcdf-4). The test generates fresh
+[baseline and gaps](../docs/compatibility.md#netcdf-4). The test generates fresh
 originals without repacking. All ten input cases run when tools are available.
 Use `-run TestNetCDFRewrite` to rebuild each tree with the generic writer,
 compare with `h5diff`, and compare `ncdump -k`, logical CDL and `ncdump -s`
 using a common output name. The comparison accounts for the [superblock
-version](../compatibility.md#netcdf-4). Missing tools are reported as skips.
+version](../docs/compatibility.md#netcdf-4). Missing tools are reported as skips.
 
 The [CDL inputs](netcdf/) use `ncgen -k nc7` for `classic` and `-k nc4`
 for the enhanced model. [Generated cases](../internal/format/netcdf_test.go)
@@ -160,4 +160,4 @@ Expected bytes: `[32, 32, 115, 108]`. Expected scan rows:
 `[42.999999966666664, -1.3333333333333333]` and
 `[43.333333366666665, -1.3333333333333333]`. Channel: `[65.5, 66]`.
 Use these decoded values to check scale-offset and chunk selection.
-See the [physical format study](../compatibility.md) for conversion results.
+See the [physical format study](../docs/compatibility.md) for conversion results.
