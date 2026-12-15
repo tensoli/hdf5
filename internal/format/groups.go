@@ -21,7 +21,7 @@ func (o *Object) add(d *decoder, name string, l Link) {
 	}
 }
 
-func (o *Object) link(d *decoder) {
+func (o *Object) link(d *decoder) (string, uint64) {
 	if d.uint(1) != 1 {
 		d.fail("link version", ErrUnsupported)
 	}
@@ -33,8 +33,12 @@ func (o *Object) link(d *decoder) {
 	if flags&8 != 0 {
 		kind = d.uint(1)
 	}
+	pos := uint64(Undefined)
 	if flags&4 != 0 {
-		d.take(8)
+		pos = d.uint(8)
+		if pos>>63 != 0 {
+			d.fail("link creation order", ErrInvalid)
+		}
 	}
 	if flags&16 != 0 {
 		d.take(1)
@@ -58,6 +62,7 @@ func (o *Object) link(d *decoder) {
 		d.fail("user-defined link", ErrUnsupported)
 	}
 	o.add(d, name, l)
+	return name, pos
 }
 
 // Legacy symbol tables store names and soft-link targets in a local heap.
@@ -162,11 +167,16 @@ func (r *reader) symbolTable(d *decoder, o *Object) {
 
 // The name index enumerates each link or attribute once, including the
 // separators in internal B-tree nodes.
-func (r *reader) linkInfo(d *decoder, o *Object, attrs bool) {
+func (r *reader) linkInfo(d *decoder, o *Object, attrs bool, order *creationOrder) {
 	if d.uint(1) != 0 {
 		d.fail("index info version", ErrUnsupported)
 	}
 	flags := d.uint(1)
+	if flags != 0 && flags != 1 && flags != 3 || attrs && order.tracked != (flags&1 != 0) {
+		d.fail("creation order flags", ErrInvalid)
+		return
+	}
+	order.tracked = flags&1 != 0
 	if flags&1 != 0 {
 		if attrs {
 			d.take(2)
@@ -175,8 +185,12 @@ func (r *reader) linkInfo(d *decoder, o *Object, attrs bool) {
 		}
 	}
 	heap, index := d.uint(8), d.uint(8)
+	orderIndex := uint64(Undefined)
 	if flags&2 != 0 {
-		d.take(8)
+		orderIndex = d.uint(8)
+	}
+	if (heap == Undefined) != (index == Undefined) || flags&2 != 0 && (heap == Undefined) != (orderIndex == Undefined) {
+		d.fail("dense index addresses", ErrInvalid)
 	}
 	if d.err != nil || heap == Undefined && index == Undefined {
 		return
@@ -192,27 +206,43 @@ func (r *reader) linkInfo(d *decoder, o *Object, attrs bool) {
 	}
 	err = r.treeRecords(d.Path, index, kind, width, func(rec *decoder) {
 		if !attrs {
-			rec.take(4)
-		} // link name hash
+			rec.take(4) // link name hash
+		}
 		id := rec.sub(uint64(idBytes))
+		var key string
+		if orderIndex != Undefined {
+			key = string(id.Data)
+		}
+		var pos uint64
 		if attrs {
 			if rec.uint(1) != 0 {
 				rec.fail("shared dense attribute", ErrUnsupported)
 				return
 			}
-			rec.take(8) // creation order and name hash
+			pos = rec.uint(4)
+			rec.take(4) // name hash
 		}
 		m, err := h.object(r, &id)
 		if err != nil {
 			rec.absorb(err)
 			return
 		}
+		var name string
 		if attrs {
-			r.attribute(&m, o)
+			name = r.attribute(&m, o)
 		} else {
-			o.link(&m)
+			name, pos = o.link(&m)
+			if (pos != Undefined) != order.tracked {
+				m.fail("link creation order", ErrInvalid)
+			}
 		}
 		rec.absorb(m.err)
+		if order.tracked {
+			order.add(rec, name, pos, key)
+		}
 	})
 	d.absorb(err)
+	if d.err == nil && orderIndex != Undefined {
+		d.absorb(order.checkIndex(r, d.Path, orderIndex, attrs))
+	}
 }

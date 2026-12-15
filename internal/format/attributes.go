@@ -47,7 +47,7 @@ func (r *reader) readAttribute(path, name string) (*Values, error) {
 	return v, nil
 }
 
-func (r *reader) attribute(d *decoder, o *Object) {
+func (r *reader) attribute(d *decoder, o *Object) (name string) {
 	v, flags := d.uint(1), d.uint(1)
 	if v < 1 || v > 3 || flags != 0 {
 		d.fail("attribute version or shared fields", ErrUnsupported)
@@ -65,7 +65,7 @@ func (r *reader) attribute(d *decoder, o *Object) {
 		return part
 	}
 	nameBlock := field(nameLen)
-	name := nameBlock.cstring()
+	name = nameBlock.cstring()
 	d.absorb(nameBlock.err)
 	d.Path = strings.TrimSuffix(d.Path, "/") + "/@" + name
 	if _, exists := o.Attributes[name]; name == "" || exists {
@@ -110,6 +110,7 @@ func (r *reader) attribute(d *decoder, o *Object) {
 		}
 	}
 	o.Attributes[name] = a
+	return name
 }
 
 func (t Datatype) text(value []byte) (string, error) {

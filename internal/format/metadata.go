@@ -21,6 +21,8 @@ type Object struct {
 	Links      map[string]Link // non-nil for groups
 	Attributes map[string]Attribute
 	Dataset    *Dataset
+	// Local names in creation order, nil for untracked collections.
+	LinkOrder, AttributeOrder []string
 }
 
 type Link struct {
@@ -217,7 +219,7 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 		d.fail("object header version", ErrUnsupported)
 	}
 	flags := d.uint(1)
-	if flags&0xc0 != 0 {
+	if flags&0xc0 != 0 || flags&12 == 8 {
 		d.fail("object header flags", ErrUnsupported)
 	}
 	if d.err != nil {
@@ -244,8 +246,10 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 	chunks := []chunk{{addr, prefix + n + 4}}
 	seen := map[uint64]bool{addr: true}
 	msgHeader := 4
+	var links, attrs creationOrder
 	if flags&4 != 0 {
 		msgHeader = 6
+		attrs.tracked = true
 	}
 	seenMsg := map[uint64]bool{}
 	for i := 0; i < len(chunks); i++ {
@@ -259,8 +263,9 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 		}
 		for d.err == nil && len(d.Data) >= msgHeader {
 			id, size, opts := d.uint(1), d.uint(2), d.uint(1)
+			var position uint64
 			if msgHeader == 6 {
-				d.take(2)
+				position = d.uint(2)
 			}
 			m := d.sub(size)
 			if m.err != nil {
@@ -289,12 +294,20 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 			case 2, 21:
 				if id == 2 {
 					o.group()
+					r.linkInfo(&m, o, false, &links)
+				} else {
+					r.linkInfo(&m, o, true, &attrs)
 				}
-				r.linkInfo(&m, o, id == 21)
 			case 6:
-				o.link(&m)
+				name, pos := o.link(&m)
+				if pos != Undefined {
+					links.add(&m, name, pos, "")
+				}
 			case 12:
-				r.attribute(&m, o)
+				name := r.attribute(&m, o)
+				if attrs.tracked {
+					attrs.add(&m, name, position, "")
+				}
 			case 16:
 				a, s := m.uint(8), m.uint(8)
 				if seen[a] || s < 8 {
@@ -332,7 +345,13 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 			return &Error{path, r.Base + addr, "dataset layout", err}
 		}
 	}
-	return nil
+	var err error
+	o.LinkOrder, err = links.names(path, r.Base+addr, len(o.Links))
+	if err != nil {
+		return err
+	}
+	o.AttributeOrder, err = attrs.names(path, r.Base+addr, len(o.Attributes))
+	return err
 }
 
 // cstring consumes a NUL-terminated string within the current block.

@@ -47,7 +47,8 @@ variable-length string attributes. Inspection does not fetch dataset chunks.
 Dense links and attributes use unfiltered fractal heaps with seven- and
 eight-byte IDs respectively. The reader follows indirect blocks, managed
 objects and indirectly indexed huge objects. V2 name indexes include both
-internal and leaf records. Creation-order indexes are not interpreted.
+internal and leaf records. Tracked creation order is read from compact
+messages or dense entries and checked against any creation-order index.
 Filtered heaps, shared messages, legacy object headers and virtual datasets
 are unsupported. Per-block and aggregate byte limits, graph depth and
 continuation counts bound traversal.

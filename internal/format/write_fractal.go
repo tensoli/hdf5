@@ -8,10 +8,11 @@ import (
 const maxManaged = 4096
 
 type heapObject struct {
-	name string
-	body encoder
-	id   encoder
-	hash uint32
+	name     string
+	body     encoder
+	id       encoder
+	hash     uint32
+	position uint32
 }
 
 // Write an unfiltered heap. Size the table for this complete batch, using

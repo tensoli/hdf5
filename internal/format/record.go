@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"reflect"
 	"slices"
@@ -145,6 +146,9 @@ func (rec *Recording) Attach(parent *Node, name, path string, child *Node) error
 		return err
 	}
 	parent.Children[name] = child
+	if parent.linkOrder != nil {
+		parent.linkOrder = append(parent.linkOrder, name)
+	}
 	rec.dirty = true
 	return nil
 }
@@ -163,6 +167,19 @@ func (rec *Recording) SetAttributes(n *Node, attrs map[string]*Values) error {
 		if HasReferences(v.Type) {
 			return ErrUnsupported
 		}
+	}
+	if n.attrOrder != nil {
+		var added []string
+		for name := range attrs {
+			if n.Attrs[name] == nil {
+				added = append(added, name)
+			}
+		}
+		if len(added) > math.MaxUint16-len(n.attrOrder) {
+			return ErrLimit
+		}
+		slices.Sort(added)
+		n.attrOrder = append(n.attrOrder, added...)
 	}
 	delete(rec.w.fixed, n)
 	if n.Attrs == nil {

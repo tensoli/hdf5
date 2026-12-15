@@ -24,6 +24,9 @@ uses these readers for TOM-compatible validation. The [internal writer](internal
 creates files from explicit object trees or [schema settings](schema.md#creation).
 It switches links and attributes independently to dense storage on the
 ninth entry or when an entry exceeds the compact message size limit.
+`Object.LinkOrder` and `Object.AttributeOrder` list local names in creation
+order, or `nil` when untracked. Set the corresponding [input maps](schema.md#creation-order)
+to preserve order when writing. Use keyed `Object` and `Inputs` literals.
 Chunked `float64` data supports decimal scale-offset (0–15 places)
 before shuffle and deflate.
 The [recorder](schema.md#recording) checks coordinated append batches and

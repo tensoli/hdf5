@@ -67,6 +67,10 @@ add 256 attributes, a 70,000-byte text attribute or 256 extra datasets.
 `TestDeepDenseAttributes` also generates 1,400 text attributes with
 `ncgen` to exercise nested indirect heap blocks and multilevel V2 B-trees.
 It checks every value and corrupts copies of each metadata block class.
+`TestCreationOrder` compares nonalphabetical compact and dense collections
+against `ncgen` outputs for both models using `ncdump` and `h5dump -q
+creation_order`. It also damages and reseals order indexes to check that
+their entries agree with the name indexes.
 The test runs `ncdump -s` and `h5dump -pBH` and compares supported fixed
 payloads with `h5dump -b FILE` and strings with their source literals.
 For example, using a fresh output path:

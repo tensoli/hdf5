@@ -138,12 +138,18 @@ func (root *Node) referenceTarget(p string) *Node {
 // Reserve a short object header before data emission. This makes forward,
 // cyclic and self references usable even inside compressed chunks. The real
 // messages follow in one checksummed continuation at their usual location.
-const referenceHeaderSize = 10 + 4 + 16 + 4
+func (n *Node) continuationSize() uint64 {
+	if n.attrOrder != nil {
+		return 6 + 16
+	}
+	return 4 + 16
+}
 
 func (w *writer) reserveTarget(target *Node) error {
 	if _, ok := w.addresses[target]; ok {
 		return nil
 	}
+	referenceHeaderSize := 10 + target.continuationSize() + 4
 	if w.end > math.MaxInt64-referenceHeaderSize {
 		return ErrLimit
 	}

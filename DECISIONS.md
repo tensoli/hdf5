@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Explicit creation order (accepted)
+
+Use optional `LinkOrder` and `AttributeOrder` maps in `Inputs` and local
+name slices on `Object`. Maps alone lose insertion order, and always
+sorting names cannot reproduce producer order. Preserve untracked behavior
+by default. Positional literals must switch to keyed fields. See
+[creation order](schema.md#creation-order).
+
 ## 2026-12-15 — Automatic dense metadata (accepted)
 
 Share fractal heaps and V2 B-trees for links and attributes. Keep up to

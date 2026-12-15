@@ -108,10 +108,13 @@ func TestNetCDFScaleOutput(t *testing.T) {
 				}
 				return v
 			}
-			file, _ := scaleSource(t, doc, hdf5.Inputs{Values: map[string]*hdf5.Values{
-				"/time": ints([]uint64{2}, 10, 20), "/x": ints([]uint64{3}, 2, 4, 6),
-				"/signal": ints([]uint64{2, 3}, 1, 2, 3, 4, 5, 6),
-			}})
+			file, _ := scaleSource(t, doc, hdf5.Inputs{
+				LinkOrder:      map[string][]string{"/": {"time", "x", "signal"}},
+				AttributeOrder: map[string][]string{"/time": {"NAME", "CLASS", "REFERENCE_LIST"}},
+				Values: map[string]*hdf5.Values{
+					"/time": ints([]uint64{2}, 10, 20), "/x": ints([]uint64{3}, 2, 4, 6),
+					"/signal": ints([]uint64{2, 3}, 1, 2, 3, 4, 5, 6),
+				}})
 			out, err := exec.Command("ncdump", "-k", file).CombinedOutput()
 			if err != nil || strings.TrimSpace(string(out)) != model {
 				t.Fatalf("%v: %s", err, out)

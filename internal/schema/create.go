@@ -261,6 +261,8 @@ type Inputs struct {
 	Rows       map[string]format.RowSource
 	// Links maps absolute link names to targets for Create only.
 	Links map[string]format.LinkTarget
+	// Complete local name lists keyed by absolute object path.
+	LinkOrder, AttributeOrder map[string][]string
 }
 
 func (s *Schema) Plan(in Inputs) (*format.Node, error) {
@@ -283,6 +285,12 @@ func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 		if err := root.AddDimensionScales(); err != nil {
 			return nil, err
 		}
+	}
+	if err := root.SetOrder(in.LinkOrder, false); err != nil {
+		return nil, err
+	}
+	if err := root.SetOrder(in.AttributeOrder, true); err != nil {
+		return nil, err
 	}
 	return root, nil
 }

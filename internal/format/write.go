@@ -16,19 +16,20 @@ import (
 // Node is a concrete creation plan. A nil Data denotes a group. Raw data
 // and fill values are packed in file order. The caller owns the destination.
 type Node struct {
-	Children           map[string]*Node
-	links              map[string]plannedLink
-	aliases            uint32
-	Attrs              map[string]*Values
-	Data               *Values
-	Scales             *DimensionScales
-	Null               bool
-	Rows               *RowSource
-	Chunks             []uint64
-	Unlimited, Shuffle bool
-	Deflate            *int
-	ScaleOffset        *int
-	Fill               []byte
+	Children             map[string]*Node
+	links                map[string]plannedLink
+	aliases              uint32
+	linkOrder, attrOrder []string
+	Attrs                map[string]*Values
+	Data                 *Values
+	Scales               *DimensionScales
+	Null                 bool
+	Rows                 *RowSource
+	Chunks               []uint64
+	Unlimited, Shuffle   bool
+	Deflate              *int
+	ScaleOffset          *int
+	Fill                 []byte
 }
 
 type encoder []byte
@@ -38,12 +39,26 @@ func (e *encoder) u32(n uint64) { *e = binary.LittleEndian.AppendUint32(*e, uint
 func (e *encoder) u64(n uint64) { *e = binary.LittleEndian.AppendUint64(*e, n) }
 func (e encoder) seal() []byte  { return binary.LittleEndian.AppendUint32(e, Checksum(e)) }
 
-func (e *encoder) message(id byte, p []byte) error {
+type messages struct {
+	encoder
+	tracked  bool
+	nextAttr uint64
+}
+
+func (e *messages) message(id byte, p []byte) error {
 	if len(p) > math.MaxUint16 {
 		return ErrLimit
 	}
-	*e = append(*e, id, byte(len(p)), byte(len(p)>>8), 0)
-	*e = append(*e, p...)
+	e.encoder = append(e.encoder, id, byte(len(p)), byte(len(p)>>8), 0)
+	if e.tracked {
+		var pos uint64
+		if id == 12 {
+			pos = e.nextAttr
+			e.nextAttr++
+		}
+		e.u16(pos)
+	}
+	e.encoder = append(e.encoder, p...)
 	return nil
 }
 
@@ -118,7 +133,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	if addr, ok := w.fixed[node]; ok {
 		return addr, nil
 	}
-	var msgs encoder
+	msgs := messages{tracked: node.attrOrder != nil}
 	if node.aliases != 0 {
 		count := encoder{0}
 		count.u32(uint64(node.aliases) + 1)
@@ -154,7 +169,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			}
 			links = append(links, heapObject{name: name, body: link.body})
 		}
-		if err := w.collection(&msgs, links, false); err != nil {
+		if err := w.collection(&msgs, links, false, node.linkOrder); err != nil {
 			return 0, fmt.Errorf("%s: links: %w", path, err)
 		}
 	} else {
@@ -165,7 +180,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			return 0, fmt.Errorf("%s: %w", path, err)
 		}
 	}
-	if len(node.Attrs) > 0 {
+	if len(node.Attrs) > 0 || msgs.tracked {
 		attrs := make([]heapObject, 0, len(node.Attrs))
 		for _, name := range slices.Sorted(maps.Keys(node.Attrs)) {
 			body, err := w.attr(name, node.Attrs[name])
@@ -174,22 +189,24 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			}
 			attrs = append(attrs, heapObject{name: name, body: body})
 		}
-		if err := w.collection(&msgs, attrs, true); err != nil {
+		if err := w.collection(&msgs, attrs, true, node.attrOrder); err != nil {
 			return 0, fmt.Errorf("%s: attributes: %w", path, err)
 		}
 	}
-	if len(msgs) > math.MaxUint32 {
+	if len(msgs.encoder) > math.MaxUint32 {
 		return 0, ErrLimit
 	}
 	header := encoder("OHDR\x02\x02")
-	header.u32(uint64(len(msgs)))
+	if msgs.tracked {
+		header[5] |= 12
+	}
 	target, reserved := w.addresses[node]
 	if reserved {
-		prefix := encoder("OHDR\x02\x02")
-		prefix.u32(20)
+		prefix := messages{encoder: header, tracked: msgs.tracked}
+		prefix.u32(node.continuationSize())
 		var continuation encoder
 		continuation.u64(w.end)
-		continuation.u64(uint64(len(msgs)) + 8)
+		continuation.u64(uint64(len(msgs.encoder)) + 8)
 		if err := prefix.message(16, continuation); err != nil {
 			return 0, err
 		}
@@ -197,12 +214,14 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			return 0, err
 		}
 		header = encoder("OCHK")
+	} else {
+		header.u32(uint64(len(msgs.encoder)))
 	}
 	addr := w.end
 	if reserved {
 		addr = target
 	}
-	header = append(header, msgs...)
+	header = append(header, msgs.encoder...)
 	_, err := w.emit(header.seal())
 	if err == nil && w.fixed != nil && node.Data != nil && !node.Unlimited {
 		w.fixed[node] = addr

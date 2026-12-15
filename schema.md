@@ -98,6 +98,34 @@ types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
 
+## Creation order
+
+Supply complete lists of local names keyed by absolute object path:
+
+```go
+in := hdf5.Inputs{
+    LinkOrder: map[string][]string{
+        "/": {"time", "wavelength", "intensity"},
+    },
+    AttributeOrder: map[string][]string{
+        "/intensity": {"units", "description"},
+    },
+}
+```
+
+`Create`, `Begin` and `Define` track and index each specified collection.
+Paths in `Define` start at the new group's root. Include additional links
+and generated scale attributes where applicable. Missing, repeated or
+unknown names fail planning. Tracked objects support up to 65,535 attributes.
+Omitted or nil lists retain deterministic untracked storage; an empty
+non-nil list tracks an initially empty collection. `Define` appends new
+links, and `SetAttributes` preserves existing positions and appends new
+names in sorted order within each call.
+
+`Lookup` returns `Object.LinkOrder` and `Object.AttributeOrder` as name
+slices, with `nil` for untracked collections. The lookup maps and hard-link
+identity are independent of creation order.
+
 ## Dimension scales
 
 `scale` and `axes` describe physical HDF5 associations. Use the same

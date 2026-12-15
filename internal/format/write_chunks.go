@@ -9,7 +9,7 @@ import (
 	"math/bits"
 )
 
-func (w *writer) dataset(msgs *encoder, node *Node) error {
+func (w *writer) dataset(msgs *messages, node *Node) error {
 	v := node.Data
 	t, err := encodeType(v.Type, 0)
 	if err != nil {
