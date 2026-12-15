@@ -26,7 +26,8 @@ type Node struct {
 	Null                 bool
 	Rows                 *RowSource
 	Chunks               []uint64
-	Unlimited, Shuffle   bool
+	Unlimited            uint32 // bit i selects an unlimited axis
+	Shuffle              bool
 	Deflate              *int
 	ScaleOffset          *int
 	Fill                 []byte
@@ -224,20 +225,20 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	}
 	header = append(header, msgs.encoder...)
 	_, err := w.emit(header.seal())
-	if err == nil && w.fixed != nil && node.Data != nil && !node.Unlimited {
+	if err == nil && w.fixed != nil && node.Data != nil && node.Unlimited == 0 {
 		w.fixed[node] = addr
 	}
 	return addr, err
 }
 
-func encodeSpace(shape []uint64, unlimited bool) (encoder, error) {
+func encodeSpace(shape []uint64, unlimited uint32) (encoder, error) {
 	if len(shape) > 32 {
 		return nil, ErrLimit
 	}
+	if unlimited>>len(shape) != 0 {
+		return nil, ErrInvalid
+	}
 	if len(shape) == 0 {
-		if unlimited {
-			return nil, ErrInvalid
-		}
 		return encoder{2, 0, 0, 0}, nil
 	}
 	b := encoder{2, byte(len(shape)), 1, 1}
@@ -248,7 +249,7 @@ func encodeSpace(shape []uint64, unlimited bool) (encoder, error) {
 		b.u64(n)
 	}
 	for i, n := range shape {
-		if unlimited && i == 0 {
+		if unlimited&(1<<i) != 0 {
 			n = Undefined
 		}
 		b.u64(n)
@@ -512,7 +513,7 @@ func (w *writer) attr(name string, v *Values) (encoder, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := encodeSpace(v.Shape, false)
+	s, err := encodeSpace(v.Shape, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -31,7 +31,10 @@ func TestTileEdges(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			v := &Values{Type: Datatype{Class: "uint", Size: 2, BigEndian: true}, Shape: []uint64{5, 3, 7}, Raw: raw}
 			level := 3
-			n := &Node{Data: v, Unlimited: mode == "unlimited", Chunks: []uint64{2, 2, 3}, Fill: []byte{255, 255}, Shuffle: true, Deflate: &level}
+			n := &Node{Data: v, Chunks: []uint64{2, 2, 3}, Fill: []byte{255, 255}, Shuffle: true, Deflate: &level}
+			if mode == "unlimited" {
+				n.Unlimited = 1
+			}
 			if mode == "rows" {
 				v.Raw = nil
 				n.Rows = &RowSource{Reader: bytes.NewReader(packed), Offset: 3, Stride: 45}
@@ -40,7 +43,7 @@ func TestTileEdges(t *testing.T) {
 			m := inspectFile(t, file)
 			src := sourceFile(t, file)
 			ds := at(t, m, "/x").Dataset
-			if !slices.Equal(ds.Chunks, n.Chunks) || (ds.Space.Max[0] == Undefined) != n.Unlimited {
+			if !slices.Equal(ds.Chunks, n.Chunks) || (ds.Space.Max[0] == Undefined) != (n.Unlimited != 0) {
 				t.Fatal(ds)
 			}
 			sel := &Selection{Start: []uint64{1, 1, 2}, Count: []uint64{2, 2, 3}, Stride: []uint64{2, 1, 2}}
@@ -74,8 +77,8 @@ func TestTiledRecording(t *testing.T) {
 	}
 	defer f.Close()
 	dt := Datatype{Class: "uint", Size: 1}
-	n := &Node{Data: &Values{Type: dt, Shape: []uint64{3, 5}}, Fill: []byte{9}, FillOnly: true, Unlimited: true, Chunks: []uint64{2, 2}}
-	other := &Node{Data: &Values{Type: dt, Shape: []uint64{0}}, Unlimited: true, Chunks: []uint64{1}}
+	n := &Node{Data: &Values{Type: dt, Shape: []uint64{3, 5}}, Fill: []byte{9}, FillOnly: true, Unlimited: 1, Chunks: []uint64{2, 2}}
+	other := &Node{Data: &Values{Type: dt, Shape: []uint64{0}}, Unlimited: 1, Chunks: []uint64{1}}
 	r, err := Begin(f, &Node{Children: map[string]*Node{"x": n, "a": other}})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +88,7 @@ func TestTiledRecording(t *testing.T) {
 	// The second stream would exceed its index capacity. Reject the
 	// entire batch before the first stream emits a complete chunk.
 	before := r.w.end
-	tooMany := uint64(maxDirectChunks / 3 * 2)
+	tooMany := uint64(maxIndexEntries / 3 * 2)
 	err = r.Append(map[string]*Values{
 		"/a": {Type: dt, Shape: []uint64{1}, Raw: []byte{7}},
 		"/x": {Type: dt, Shape: []uint64{tooMany, 5}, Raw: make([]byte, tooMany*5)},
@@ -119,7 +122,7 @@ func TestTileBounds(t *testing.T) {
 		{[]uint64{0, 1025}, []uint64{65536, 32}, ErrLimit},
 		{[]uint64{0, 1 << 63, 4}, []uint64{1, 1, 1}, ErrLimit},
 	} {
-		n := &Node{Data: &Values{Type: dt, Shape: tc.shape}, Chunks: tc.chunks, Unlimited: true}
+		n := &Node{Data: &Values{Type: dt, Shape: tc.shape}, Chunks: tc.chunks, Unlimited: 1}
 		if _, err := gridFor(n, true); !errors.Is(err, tc.want) {
 			t.Fatal(tc, err)
 		}

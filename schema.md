@@ -280,7 +280,7 @@ dimensions; row sources are for initial creation only. The root schema and
 each added group schema continue to constrain batches and attribute edits.
 `r.SetAttributes("/", attrs)` adds or replaces a set of named values
 together. Flush before inspecting changes. The [writer limits](compatibility.md#file-writer)
-include 65,476 chunks per growing dataset.
+include 2,097,152 tile slots per growing dataset.
 
 Use `shape: null` with a concrete dtype and no data, default or storage
 for a null dataset. Scalars use `[]` and empty vectors use `[0]`.

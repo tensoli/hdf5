@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Automatic chunk indexes (accepted)
+
+Select the index from the tile grid and unlimited axes. Support paging,
+indirect blocks and V2 chunk trees for reading and writing instead of
+retaining direct-block writer limits. Keep physical index choices out
+of schemas. Read only the required array pages or tree branches. See
+[writer limits](compatibility.md#file-writer).
+
 ## 2026-12-15 — Multidimensional tiles (accepted)
 
 Allow `storage.chunks` to tile every axis for creation and recording,

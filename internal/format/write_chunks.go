@@ -21,7 +21,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 	}
 	s, err := encodeSpace(v.Shape, node.Unlimited)
 	if node.Null {
-		if len(v.Shape) != 0 || node.Unlimited || len(node.Chunks) != 0 || node.Rows != nil {
+		if len(v.Shape) != 0 || node.Unlimited != 0 || len(node.Chunks) != 0 || node.Rows != nil {
 			return ErrInvalid
 		}
 		s = encoder{2, 0, 0, 2}
@@ -60,7 +60,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		}
 	}
 	if !chunked {
-		if node.Unlimited || node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil {
+		if node.Unlimited != 0 || node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil {
 			return ErrInvalid
 		}
 		addr := uint64(Undefined)
@@ -127,7 +127,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 			return err
 		}
 	}
-	index := chunkIndex{size: size, filtered: pipeline[1] > 0, unlimited: node.Unlimited}
+	index := chunkIndex{size: size, filtered: pipeline[1] > 0}
 	if stream != nil {
 		index = stream.index
 		data = stream.tail
@@ -143,7 +143,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 }
 
 func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
-	if len(index.entries) >= 1<<20 || index.unlimited && len(index.entries) >= maxDirectChunks {
+	if len(index.entries) >= maxIndexEntries {
 		return ErrLimit
 	}
 	if allFill(p, node.Fill) {
@@ -255,10 +255,13 @@ func packDecimal(p []byte, precision int) ([]byte, error) {
 	return append(out, pending), nil
 }
 
+// Bound the writer's in-memory references independently of on-disk fanout.
+const maxIndexEntries = 1 << 21
+
 type chunkIndex struct {
-	size                int
-	filtered, unlimited bool
-	entries             []chunkRef
+	size     int
+	filtered bool
+	entries  []chunkRef
 }
 
 func (idx chunkIndex) encoding() (kind, width byte) {
@@ -299,9 +302,19 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 	var err error
 	allocated := slices.ContainsFunc(idx.entries, func(ref chunkRef) bool { return ref.addr != Undefined })
 	switch {
-	case idx.unlimited:
-		layout = append(layout, 4, 32, 4, 32, 64, 11)
+	case bits.OnesCount32(node.Unlimited) > 1:
+		layout = append(layout, 5)
+		layout.u32(2048)
+		layout = append(layout, 100, 40)
 		if allocated {
+			addr, err = w.chunkTree(node, idx)
+		}
+	case node.Unlimited != 0:
+		layout = append(layout, 4, 32, 4, 4, 16, 10)
+		if allocated {
+			if node.Unlimited != 1 {
+				idx.swizzle(node)
+			}
 			addr, err = w.extensibleIndex(idx)
 		}
 	case slices.Equal(node.Data.Shape, node.Chunks):
@@ -315,7 +328,7 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 			layout.u32(idx.entries[0].mask)
 		}
 	default:
-		layout = append(layout, 3, idx.pageBits())
+		layout = append(layout, 3, 10)
 		if allocated {
 			addr, err = w.fixedIndex(idx)
 		}
@@ -324,21 +337,10 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 	return layout, err
 }
 
-// Keep the fixed index in one checksummed block, including long TUP runs.
-func (idx chunkIndex) pageBits() byte {
-	if len(idx.entries) == 0 {
-		return 10
-	}
-	return byte(max(10, bits.Len(uint(len(idx.entries)-1))))
-}
-
 func (w *writer) fixedIndex(idx chunkIndex) (uint64, error) {
-	if idx.pageBits() > 20 {
-		return 0, ErrLimit
-	}
 	addr := w.end
 	kind, width := idx.encoding()
-	h := append(encoder("FAHD\x00"), kind, width, idx.pageBits())
+	h := append(encoder("FAHD\x00"), kind, width, 10)
 	h.u64(uint64(len(idx.entries)))
 	h.u64(addr + 28)
 	if _, err := w.emit(h.seal()); err != nil {
@@ -346,75 +348,160 @@ func (w *writer) fixedIndex(idx chunkIndex) (uint64, error) {
 	}
 	b := append(encoder("FADB\x00"), kind)
 	b.u64(addr)
-	b, err := idx.records(b, 0, len(idx.entries))
-	if err != nil {
-		return 0, err
+	n := len(idx.entries)
+	if n <= 1024 {
+		return addr, w.writeEntries(idx, b, 0, n)
 	}
-	_, err = w.emit(b.seal())
-	return addr, err
-}
-
-// Ten doubling-table rows: 62 direct pointers and 17 indirect slots.
-const maxDirectChunks = 4 + 64*(1<<10-1)
-
-func directBlocks(minSize, rows int) []int {
-	var sizes []int
-	for row := range rows {
-		for range 1 << (row / 2) {
-			sizes = append(sizes, minSize<<((row+1)/2))
+	bitmap := make([]byte, (n+8191)/8192)
+	for first := 0; first < n; first += 1024 {
+		if idx.any(first, 1024) {
+			setBit(bitmap, uint64(first/1024))
 		}
 	}
-	return sizes
+	if _, err := w.emit(append(b, bitmap...).seal()); err != nil {
+		return 0, err
+	}
+	return addr, w.writePages(idx, 0, n)
 }
 
-var directSizes = directBlocks(64, 10)
-var defaultSizes = directBlocks(16, 4)
+func (idx chunkIndex) any(first, n int) bool {
+	if first >= len(idx.entries) {
+		return false
+	}
+	return slices.ContainsFunc(idx.entries[first:min(first+n, len(idx.entries))], func(ref chunkRef) bool { return ref.addr != Undefined })
+}
+
+func (w *writer) writeEntries(idx chunkIndex, b encoder, first, n int) error {
+	b, err := idx.records(b, first, n)
+	if err != nil {
+		return err
+	}
+	_, err = w.emit(b.seal())
+	return err
+}
+
+func (w *writer) writePages(idx chunkIndex, first, n int) error {
+	_, width := idx.encoding()
+	for end := first + n; first < end; first += 1024 {
+		count := min(1024, end-first)
+		if !idx.any(first, count) {
+			// Preserve page offsets without materializing an absent page.
+			size := uint64(count)*uint64(width) + 4
+			if w.end > math.MaxInt64-size {
+				return ErrLimit
+			}
+			w.end += size
+			continue
+		}
+		if err := w.writeEntries(idx, nil, first, count); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HDF5 linearizes an extensible array with its unlimited axis first.
+func (idx *chunkIndex) swizzle(node *Node) {
+	axis := bits.TrailingZeros32(node.Unlimited)
+	run := 1
+	for i := axis + 1; i < len(node.Chunks); i++ {
+		run *= int((node.Data.Shape[i]-1)/node.Chunks[i] + 1)
+	}
+	span := int((node.Data.Shape[axis]-1)/node.Chunks[axis] + 1)
+	out := make([]chunkRef, len(idx.entries))
+	for i := 0; i < len(out); i += run {
+		dst := (i/run%span)*(len(out)/span) + i/(span*run)*run
+		copy(out[dst:], idx.entries[i:i+run])
+	}
+	idx.entries = out
+}
 
 func (w *writer) extensibleIndex(idx chunkIndex) (uint64, error) {
-	if len(idx.entries) > maxDirectChunks {
+	g := standardEA
+	kind, width := idx.encoding()
+	addr := w.end
+	reserved := 72 + 18 + 4*uint64(width) + 8*g.pointers
+	if addr > math.MaxInt64-reserved {
 		return 0, ErrLimit
 	}
-	addr := w.end
-	kind, width := idx.encoding()
+	w.end += reserved
 	b := append(encoder("EAIB\x00"), kind)
 	b.u64(addr)
 	b, err := idx.records(b, 0, 4)
 	if err != nil {
 		return 0, err
 	}
-	first := 4
-	var blocks []byte
-	var count uint64
-	for i := range 79 {
-		if first >= len(idx.entries) {
-			b.u64(Undefined)
+	var supers, superBytes, blocks, blockBytes, direct uint64
+	realized := uint64(4)
+	for row := uint64(0); row < g.directRows+g.pointers-g.directPointers; row++ {
+		first, count, n := g.row(row)
+		var pointers encoder
+		var bitmap []byte
+		pages := n / g.page
+		indirect := row >= g.directRows
+		if indirect {
+			if !idx.any(int(first), int(count*n)) {
+				b.u64(Undefined)
+				continue
+			}
+			if pages > 1 {
+				bitmap = make([]byte, count*((pages+7)/8))
+			}
+		}
+		for j := uint64(0); j < count; j++ {
+			start := first + j*n
+			offset := start - 4
+			if !indirect {
+				offset = first - 4 + direct*n
+				direct++
+			}
+			if !idx.any(int(start), int(n)) {
+				pointers.u64(Undefined)
+				continue
+			}
+			at := w.end
+			pointers.u64(at)
+			block := append(encoder("EADB\x00"), kind)
+			block.u64(addr)
+			block.u32(offset)
+			if pages <= 1 {
+				err = w.writeEntries(idx, block, int(start), int(n))
+			} else {
+				for page := range pages {
+					if idx.any(int(start+page*g.page), int(g.page)) {
+						setBit(bitmap, j*pages+page)
+					}
+				}
+				if _, err = w.emit(block.seal()); err == nil {
+					err = w.writePages(idx, int(start), int(n))
+				}
+			}
+			if err != nil {
+				return 0, err
+			}
+			blocks++
+			blockBytes += w.end - at
+			realized += n
+		}
+		if !indirect {
+			b = append(b, pointers...)
 			continue
 		}
-		n := directSizes[i]
-		b.u64(addr + 72 + 18 + 4*uint64(width) + 79*8 + uint64(len(blocks)))
-		block := append(encoder("EADB\x00"), kind)
-		block.u64(addr)
-		// HDF5 encodes the data block offset relative to its doubling-table row.
-		row := bits.Len(uint((first-4)/64+1)) - 1
-		block.u32(uint64((1<<row-1)*64 + i*n))
-		block, err = idx.records(block, first, n)
-		if err != nil {
+		super := append(encoder("EASB\x00"), kind)
+		super.u64(addr)
+		super.u32(first - 4)
+		super = append(super, bitmap...)
+		super = append(super, pointers...).seal()
+		b.u64(w.end)
+		if _, err = w.emit(super); err != nil {
 			return 0, err
 		}
-		blocks = append(blocks, block.seal()...)
-		first += n
-		count++
+		supers++
+		superBytes += uint64(len(super))
 	}
-	h := append(encoder("EAHD\x00"), kind, width, 32, 4, 64, 32, 11)
-	for _, v := range []uint64{0, 0, count, uint64(len(blocks)), uint64(len(idx.entries)), uint64(first), addr + 72} {
+	h := append(encoder("EAHD\x00"), kind, width, 32, 4, 16, 4, 10)
+	for _, v := range []uint64{supers, superBytes, blocks, blockBytes, uint64(len(idx.entries)), realized, addr + 72} {
 		h.u64(v)
 	}
-	if _, err = w.emit(h.seal()); err != nil {
-		return 0, err
-	}
-	if _, err = w.emit(b.seal()); err != nil {
-		return 0, err
-	}
-	_, err = w.emit(blocks)
-	return addr, err
+	return addr, w.writeAt(append(h.seal(), b.seal()...), addr)
 }

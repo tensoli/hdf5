@@ -25,6 +25,18 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Chunk indexes
+
+`TestNativeChunkIndexes` uses [h5cc](make-indexes.c) with V110 format
+bounds to generate sparse fixed, extensible and V2 tree indexes with
+and without deflate. It selects isolated points through slot 1,050,000
+under a 32 KiB budget. `TestLargeArrayIndexes` and `TestIndexedAxes`
+compare Go-created data with `h5dump` and damage index pages, indirect
+blocks and leaves to check selection isolation. `TestIndexedModels`
+checks both models with `ncdump` and `h5dump`. `TestRepackedChunkTree`
+forces `[1,1]` chunks in separate copies of the unlimited case; the
+original file needs no conversion.
+
 ## Multidimensional chunks
 
 `TestTileEdges` writes a big-endian `[5,3,7]` array in filtered `[2,2,3]`

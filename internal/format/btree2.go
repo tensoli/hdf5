@@ -46,7 +46,14 @@ func treeLevels(nodeSize, width uint64, depth int) ([]treeLevel, error) {
 
 type treePointer struct{ addr, count, total uint64 }
 
-func (r *reader) treeRecords(path string, addr uint64, kind byte, width uint64, visit func(*decoder)) error {
+type treeHeader struct {
+	root        treePointer
+	levels      []treeLevel
+	kind        byte
+	width, addr uint64
+}
+
+func (r *reader) openTree(path string, addr uint64, kind byte, width uint64) (*treeHeader, error) {
 	h := r.block(path, addr, 38)
 	h.checksum()
 	h.expect("BTHD\x00")
@@ -61,47 +68,75 @@ func (r *reader) treeRecords(path string, addr uint64, kind byte, width uint64, 
 	h.take(2)
 	root := treePointer{h.uint(8), h.uint(2), h.uint(8)}
 	if h.err != nil {
-		return h.err
+		return nil, h.err
 	}
 	levels, err := treeLevels(size, width, depth)
 	if err != nil {
-		return &Error{path, r.Base + addr, "B-tree geometry", err}
+		return nil, &Error{path, r.Base + addr, "B-tree geometry", err}
 	}
-	if root.total == 0 && root.count == 0 && root.addr == Undefined && depth == 0 {
-		return nil
+	return &treeHeader{root, levels, kind, width, addr}, nil
+}
+
+func (t *treeHeader) empty() bool {
+	return t.root.total == 0 && t.root.count == 0 && t.root.addr == Undefined && len(t.levels) == 1
+}
+
+type treeNode struct {
+	records, links decoder
+}
+
+func (t *treeHeader) node(r *reader, path string, p treePointer, d int) (treeNode, error) {
+	l := t.levels[d]
+	if p.addr >= r.End-r.Base || p.count == 0 || p.count > l.capacity || p.total > l.total || p.total < p.count || d == 0 && p.total != p.count {
+		return treeNode{}, &Error{path, r.Base + t.addr, "B-tree child address or count", ErrInvalid}
+	}
+	n := 10 + p.count*t.width
+	signature := "BTLF\x00"
+	if d > 0 {
+		n += (p.count + 1) * l.pointerBytes()
+		signature = "BTIN\x00"
+	}
+	b := r.block(path, p.addr, n)
+	b.checksum()
+	b.expect(signature)
+	if b.uint(1) != uint64(t.kind) {
+		b.fail("B-tree node type", ErrInvalid)
+	}
+	records := b.sub(p.count * t.width)
+	return treeNode{records, b}, b.err
+}
+
+func (l treeLevel) child(b *decoder) treePointer {
+	child := treePointer{addr: b.uint(8), count: b.uint(l.countBytes)}
+	child.total = child.count
+	if l.totalBytes > 0 {
+		child.total = b.uint(l.totalBytes)
+	}
+	return child
+}
+
+func (r *reader) treeRecords(path string, addr uint64, kind byte, width uint64, visit func(*decoder)) error {
+	t, err := r.openTree(path, addr, kind, width)
+	if err != nil || t.empty() {
+		return err
 	}
 	seen := make(map[uint64]bool)
 	var walk func(treePointer, int) error
 	walk = func(p treePointer, d int) error {
-		l := levels[d]
-		if p.addr >= r.End-r.Base || seen[p.addr] || p.count == 0 || p.count > l.capacity || p.total > l.total {
+		l := t.levels[d]
+		if seen[p.addr] {
 			return &Error{path, r.Base + addr, "B-tree child address or count", ErrInvalid}
 		}
 		seen[p.addr] = true
-		n := 10 + p.count*width
-		signature := "BTLF\x00"
-		if d > 0 {
-			n += (p.count + 1) * l.pointerBytes()
-			signature = "BTIN\x00"
+		node, err := t.node(r, path, p, d)
+		if err != nil {
+			return err
 		}
-		b := r.block(path, p.addr, n)
-		b.checksum()
-		b.expect(signature)
-		if b.uint(1) != uint64(kind) {
-			b.fail("B-tree node type", ErrInvalid)
-		}
-		records := b.sub(p.count * width)
-		if b.err != nil {
-			return b.err
-		}
+		records, b := node.records, node.links
 		left := p.total
 		for i := uint64(0); i <= p.count; i++ {
 			if d > 0 {
-				child := treePointer{addr: b.uint(8), count: b.uint(l.countBytes)}
-				child.total = child.count
-				if d > 1 {
-					child.total = b.uint(l.totalBytes)
-				}
+				child := l.child(&b)
 				if b.err != nil {
 					return b.err
 				}
@@ -126,13 +161,16 @@ func (r *reader) treeRecords(path string, addr uint64, kind byte, width uint64, 
 		}
 		return nil
 	}
-	return walk(root, depth)
+	return walk(t.root, len(t.levels)-1)
 }
 
 // writeTree bulk-loads sorted, fixed-width records. Split each level into
 // equally populated subtrees, promoting the separators into the parent.
 func (w *writer) writeTree(kind byte, width int, records []byte) (uint64, error) {
-	const size = 512
+	size := 512
+	if kind == 10 || kind == 11 {
+		size = 2048
+	}
 	if width <= 0 || len(records) == 0 || len(records)%width != 0 {
 		return 0, ErrInvalid
 	}
@@ -141,7 +179,7 @@ func (w *writer) writeTree(kind byte, width int, records []byte) (uint64, error)
 	var levels []treeLevel
 	for {
 		var err error
-		levels, err = treeLevels(size, uint64(width), depth)
+		levels, err = treeLevels(uint64(size), uint64(width), depth)
 		if err != nil {
 			return 0, err
 		}
@@ -209,7 +247,7 @@ func (w *writer) writeTree(kind byte, width int, records []byte) (uint64, error)
 		return 0, err
 	}
 	h := append(encoder("BTHD\x00"), kind)
-	h.u32(size)
+	h.u32(uint64(size))
 	h.u16(uint64(width))
 	h.u16(uint64(depth))
 	h = append(h, 100, 40)

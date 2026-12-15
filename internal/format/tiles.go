@@ -19,7 +19,7 @@ func gridFor(node *Node, recording bool) (tileGrid, error) {
 		return g, ErrInvalid
 	}
 	for i, n := range c {
-		if n == 0 || n > math.MaxUint32 || n > v.Shape[i] && !(i == 0 && node.Unlimited) {
+		if n == 0 || n > math.MaxUint32 || n > v.Shape[i] && node.Unlimited&(1<<i) == 0 {
 			return g, ErrInvalid
 		}
 	}
@@ -28,7 +28,7 @@ func gridFor(node *Node, recording bool) (tileGrid, error) {
 	if err != nil {
 		return g, err
 	}
-	if node.FillOnly && !recording {
+	if !recording && (node.FillOnly || slices.Contains(v.Shape, uint64(0))) {
 		return g, nil
 	}
 	g.rowBytes, err = ByteSize(v.Type.Size, v.Shape[1:], math.MaxInt)
@@ -43,10 +43,7 @@ func gridFor(node *Node, recording bool) (tileGrid, error) {
 	if err != nil {
 		return g, err
 	}
-	slots := uint64(1 << 20)
-	if node.Unlimited {
-		slots = maxDirectChunks
-	}
+	slots := uint64(maxIndexEntries)
 	g.tilesPerBand = 1
 	for i := 1; i < len(c); i++ {
 		n := (v.Shape[i]-1)/c[i] + 1

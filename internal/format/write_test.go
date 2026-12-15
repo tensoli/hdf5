@@ -40,7 +40,7 @@ func TestRecordingFailures(t *testing.T) {
 	}
 	defer f.Close()
 	dt := Datatype{Class: "uint", Size: 1}
-	node := &Node{Unlimited: true, Chunks: []uint64{1}, Data: &Values{Type: dt, Shape: []uint64{0}}}
+	node := &Node{Unlimited: 1, Chunks: []uint64{1}, Data: &Values{Type: dt, Shape: []uint64{0}}}
 	rec, err := Begin(f, &Node{Children: map[string]*Node{"x": node}})
 	if err != nil {
 		t.Fatal(err)
@@ -48,10 +48,11 @@ func TestRecordingFailures(t *testing.T) {
 	appendRows := func(n int) error {
 		return rec.Append(map[string]*Values{"/x": {Type: dt, Shape: []uint64{uint64(n)}, Raw: bytes.Repeat([]byte{42}, n)}})
 	}
-	if err := appendRows(maxDirectChunks + 1); !errors.Is(err, ErrLimit) {
+	if err := appendRows(maxIndexEntries + 1); !errors.Is(err, ErrLimit) {
 		t.Fatal(err)
 	}
-	if err := appendRows(maxDirectChunks - 1); err != nil {
+	const count = 70000
+	if err := appendRows(count); err != nil {
 		t.Fatal(err)
 	}
 	if err := rec.Flush(); err != nil {
@@ -65,7 +66,7 @@ func TestRecordingFailures(t *testing.T) {
 		t.Fatal("lost write failure", failure)
 	}
 	v, err := inspectFile(t, f.Name()).Read(sourceFile(t, f.Name()), "/x", nil, 4<<20)
-	if err != nil || !bytes.Equal(v.Raw, bytes.Repeat([]byte{42}, maxDirectChunks-1)) {
+	if err != nil || !bytes.Equal(v.Raw, bytes.Repeat([]byte{42}, count)) {
 		t.Fatal("lost last snapshot", err)
 	}
 }
@@ -85,7 +86,10 @@ func TestWriteNumeric(t *testing.T) {
 			for i := range tc.count * 2 {
 				v.Raw = binary.LittleEndian.AppendUint32(v.Raw, uint32(i*19283))
 			}
-			node := &Node{Data: v, Unlimited: tc.unlimited}
+			node := &Node{Data: v}
+			if tc.unlimited {
+				node.Unlimited = 1
+			}
 			if tc.chunk != 0 {
 				node.Chunks = []uint64{uint64(tc.chunk), 2}
 			}
@@ -170,7 +174,11 @@ func TestRewriteProducer(t *testing.T) {
 					}
 					n.Data = v
 					n.Chunks = ds.Chunks
-					n.Unlimited = len(ds.Space.Max) > 0 && ds.Space.Max[0] == Undefined
+					for axis, max := range ds.Space.Max {
+						if max == Undefined {
+							n.Unlimited |= 1 << axis
+						}
+					}
 					if len(ds.Filters) > 0 {
 						level := 4
 						n.Deflate = &level
@@ -205,7 +213,7 @@ func replay(t *testing.T, root *Node, original string) {
 	v := node.Data
 	shape := append([]uint64{0}, v.Shape[1:]...)
 	node.Data = &Values{Type: v.Type, Shape: shape}
-	node.Unlimited = true
+	node.Unlimited = 1
 	f, err := os.CreateTemp(t.TempDir(), "replay-*.h5")
 	if err != nil {
 		t.Fatal(err)

@@ -36,7 +36,10 @@ func TestSparseMixedChunks(t *testing.T) {
 	for _, unlimited := range []bool{false, true} {
 		for _, filtered := range []bool{false, true} {
 			t.Run(fmt.Sprintf("unlimited=%t/filtered=%t", unlimited, filtered), func(t *testing.T) {
-				node := &Node{Data: &Values{Type: Datatype{Class: "float", Size: 4, BigEndian: true}, Shape: []uint64{9}, Raw: raw}, Chunks: []uint64{2}, Fill: raw[:4], Unlimited: unlimited}
+				node := &Node{Data: &Values{Type: Datatype{Class: "float", Size: 4, BigEndian: true}, Shape: []uint64{9}, Raw: raw}, Chunks: []uint64{2}, Fill: raw[:4]}
+				if unlimited {
+					node.Unlimited = 1
+				}
 				if filtered {
 					level := 4
 					node.Deflate = &level
@@ -73,7 +76,7 @@ func TestSparseRecording(t *testing.T) {
 	}
 	defer f.Close()
 	dt := Datatype{Class: "uint", Size: 1}
-	n := &Node{Data: &Values{Type: dt, Shape: []uint64{5}}, Fill: []byte{9}, FillOnly: true, Unlimited: true, Chunks: []uint64{2}}
+	n := &Node{Data: &Values{Type: dt, Shape: []uint64{5}}, Fill: []byte{9}, FillOnly: true, Unlimited: 1, Chunks: []uint64{2}}
 	r, err := Begin(f, &Node{Children: map[string]*Node{"x": n}})
 	if err != nil {
 		t.Fatal(err)

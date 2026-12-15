@@ -437,7 +437,10 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, att
 	if err != nil {
 		return err
 	}
-	node.Deflate, node.Shuffle, node.Unlimited = st.deflate, st.shuffle, st.unlimited != ""
+	node.Deflate, node.Shuffle = st.deflate, st.shuffle
+	if st.unlimited != "" {
+		node.Unlimited = 1
+	}
 	node.ScaleOffset = st.scaleOffset
 	v := in.Values[path]
 	supplied := v != nil
@@ -470,7 +473,7 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, att
 		}
 	}
 	if rows, ok := in.Rows[path]; ok {
-		if supplied || node.Unlimited || len(shape) == 0 || rows.Reader == nil || format.HasHeap(v.Type) || format.HasReferences(v.Type) {
+		if supplied || node.Unlimited != 0 || len(shape) == 0 || rows.Reader == nil || format.HasHeap(v.Type) || format.HasReferences(v.Type) {
 			return errors.New("row source requires a fixed dataset without explicit values")
 		}
 		delete(in.Rows, path)

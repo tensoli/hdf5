@@ -32,6 +32,9 @@ Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.
 `storage.chunks` can [tile any axis](schema.md#multidimensional-chunks)
 for creation and recording. Appends still grow the leading axis.
+Chunk indexes are selected automatically. The reader follows fixed and
+extensible array pages and V2 chunk B-trees on demand. See [index
+selection and limits](compatibility.md#file-writer).
 Chunked `float64` data supports decimal scale-offset (0–15 places)
 before shuffle and deflate.
 The [recorder](schema.md#recording) checks coordinated append batches and

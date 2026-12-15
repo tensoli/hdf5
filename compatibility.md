@@ -16,7 +16,7 @@ superblock v2. These are reader observations, not writer acceptance.
 | classic | Reads scalar, character and coordinate data and filtered `[2,2]` chunks crossing both axes, including partial edges. |
 | groups | Reads nested numeric and variable string data and resolves a shared parent scale. |
 | numeric | Reads all integer widths, float32/64, including big-endian int16 and float64. |
-| unlimited | Reads `[2,3]` with both maxima unlimited. Like classic, layout v3 uses a v1 chunk B-tree, not a v2 index. |
+| unlimited | Reads `[2,3]` with both maxima unlimited. The original uses a v1 chunk tree. Rechunked copies use V2 trees with and without deflate. |
 | sparse | Reads unallocated contiguous float32 and chunked int32 data with explicit fill values. |
 | vlen, types | Committed types are misclassified as incomplete datasets before value decoding. |
 | dense, large | Reads all 256 integer attributes and a 70,000-byte text attribute in a huge heap object. |
@@ -28,7 +28,8 @@ uses compound records containing references. The classic case resolves
 [Anonymous VLENs](testdata/README.md#variable-length-sequences) work independently
 of the named type limitation. For both models `ncdump` verifies the format,
 dimensions, axis associations, integer types and coordinate and matrix
-values of a [small Go-created file](scales_test.go). This does not establish
+values of a [small Go-created file](scales_test.go) and [filtered matrices
+with one and two unlimited axes](internal/format/indexes_test.go). This does not establish
 general writer coverage for the corpus.
 
 ## Metadata reader
@@ -61,12 +62,13 @@ group or the root, with a hop limit. External targets are rejected.
 Callers bound the result, individual blocks and cumulative file reads.
 Preview skips payload reads for oversized arrays and complex types.
 
-- Storage: compact, contiguous, v1 chunk B-trees, single and implicit
-  chunks, unpaged fixed arrays and default extensible arrays through the
-  six direct data blocks, plus the writer's 62-direct-block profile.
-  Missing storage uses the dataset fill message, including gaps in v1
-  chunk trees and array indexes. Undefined or disabled fill, indirect
-  extensible arrays, v2 chunk B-trees and paged arrays are unsupported.
+- Storage: compact, contiguous, single and implicit chunks, V1 and V2
+  chunk B-trees, fixed arrays and extensible arrays. Array indexes support
+  paging. Extensible arrays support the standard six-direct-block and
+  62-direct-block profiles, including indirect blocks. A read retains up
+  to 64 verified array blocks within 1 MiB and the source limit, or the
+  last V2 search path. Missing storage uses the dataset fill message.
+  Undefined or disabled fill is unsupported.
 - Filters: per-chunk masks, deflate, shuffle, Fletcher32 and TUP's
   decimal scale-offset encoding for little-endian float64. Other
   scale-offset modes and unknown active filters are rejected.
@@ -92,11 +94,18 @@ numerical data, packed compounds, enums, arrays, fixed and variable strings
 and typed variable-length sequences. Variable-length compound fields require
 zero-initialized records. It supports
 contiguous data and [multidimensional tiles](schema.md#multidimensional-chunks), including decimal scale-offset
-for float64, shuffle and deflate. Fixed arrays use one checksummed block
-with up to 1,048,576 chunks and new extensible arrays are limited to 65,476
-chunks. The per-chunk limit is 64 MiB. The writer skips [fill-only
+for float64, shuffle and deflate. The writer skips [fill-only
 storage](schema.md#sparse-storage). Arbitrary edits of existing archives
 are outside this profile.
+
+The writer selects a single-chunk descriptor for a fixed dataset with
+one tile, a fixed array for other fixed grids, an extensible array for
+one unlimited axis and a V2 B-tree for multiple unlimited axes. Array
+pages hold 1,024 entries. The internal writer supports any combination
+of unlimited axes; the schema currently exposes only the leading one.
+The writer bounds materialized grids at 2,097,152 slots including holes,
+unfiltered chunks at 64 MiB and packed V2 chunk records at 64 MiB per
+dataset. These are writer memory limits, not read limits.
 
 Links and attributes switch independently to dense storage above eight
 entries or when an encoded message exceeds 65,535 bytes. Dense entries

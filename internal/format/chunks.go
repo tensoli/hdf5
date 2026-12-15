@@ -2,6 +2,7 @@ package format
 
 import (
 	"fmt"
+	"math/bits"
 	"slices"
 )
 
@@ -15,6 +16,10 @@ type chunkReader struct {
 	fixedEntries       *decoder
 	firstEntry         uint64
 	kind, width, count uint64
+	pages              *arrayPages
+	treeIndex          *chunkTree
+	arrayBlocks        map[uint64]decoder
+	retained           uint64
 }
 
 func (c *chunkReader) load(start []uint64) ([]byte, error) {
@@ -24,6 +29,8 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 	switch ds.Index {
 	case "btree-v1":
 		ref, err = c.tree(start)
+	case "btree-v2":
+		ref, err = c.treeV2(start)
 	case "single":
 		for _, x := range start {
 			if x != 0 {
@@ -35,9 +42,21 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 		}
 	case "fixed-array", "extensible-array", "implicit":
 		var index uint64
+		// Extensible arrays move the growing coordinate to the front.
+		growing := -1
+		if ds.Index == "extensible-array" {
+			growing = slices.Index(ds.Space.Max, uint64(Undefined))
+			if growing < 0 {
+				return nil, ErrInvalid
+			}
+			index = start[growing] / ds.Chunks[growing]
+		}
 		for i, x := range start {
+			if i == growing {
+				continue
+			}
 			extent := ds.Space.Max[i]
-			if extent == Undefined && i != 0 {
+			if extent == Undefined {
 				return nil, ErrUnsupported
 			}
 			stride := (extent-1)/ds.Chunks[i] + 1
@@ -157,6 +176,23 @@ func (c *chunkReader) fixed(i uint64) (chunkRef, error) {
 			return chunkRef{}, err
 		}
 	}
+	if c.pages != nil {
+		p := c.pages
+		if i >= p.count {
+			return chunkRef{}, &Error{c.path, c.r.Base + c.ds.Address, "fixed array index", ErrInvalid}
+		}
+		if i < c.firstEntry || i-c.firstEntry >= c.count {
+			page := i / p.size
+			if !bitSet(p.bitmap, page) {
+				return chunkRef{addr: Undefined}, nil
+			}
+			first := page * p.size
+			if err := c.loadPage(p.addr, page, p.size, first, min(p.size, p.count-first)); err != nil {
+				return chunkRef{}, err
+			}
+		}
+		i -= c.firstEntry
+	}
 	d := *c.fixedEntries
 	if i >= c.count {
 		d.fail("fixed array index", ErrInvalid)
@@ -178,8 +214,8 @@ func (c *chunkReader) openFixed() error {
 	if n == 0 || width < 8 || width > 20 {
 		h.fail("fixed array index", ErrInvalid)
 	}
-	if pageBits > 32 || n > uint64(1)<<pageBits {
-		h.fail("paged fixed array", ErrUnsupported)
+	if pageBits > 32 || pageBits == 0 {
+		h.fail("fixed array page size", ErrUnsupported)
 	}
 	if h.err != nil {
 		return h.err
@@ -188,7 +224,12 @@ func (c *chunkReader) openFixed() error {
 		c.fixedEntries, c.count = &decoder{}, n
 		return nil
 	}
-	d := c.r.block(c.path, addr, 18+width*n)
+	pageSize := uint64(1) << pageBits
+	size := 18 + width*min(n, pageSize)
+	if n > pageSize {
+		size = 18 + (n-1)/pageSize/8 + 1
+	}
+	d := c.r.block(c.path, addr, size)
 	d.checksum()
 	d.expect("FADB\x00")
 	if d.uint(1) != kind || d.uint(8) != c.ds.Address {
@@ -198,31 +239,84 @@ func (c *chunkReader) openFixed() error {
 		return d.err
 	}
 	c.fixedEntries, c.kind, c.width, c.count = &d, kind, width, n
+	if n > pageSize {
+		c.pages = &arrayPages{addr + size, pageSize, n, d.Data}
+		c.count = 0
+	}
 	return nil
 }
 
-// Default HDF5 extensible arrays contain four inline entries followed
-// by six directly addressed blocks, then indirect superblocks.
+type arrayPages struct {
+	addr, size, count uint64
+	bitmap            []byte
+}
+
+func bitSet(bitmap []byte, i uint64) bool { return bitmap[i/8]&(0x80>>(i%8)) != 0 }
+func setBit(bitmap []byte, i uint64)      { bitmap[i/8] |= 0x80 >> (i % 8) }
+
+// Non-leading unlimited axes interleave several blocks in row-major reads.
+// Reuse verified bytes for this selection only, capped independently of the
+// number of chunks. Return a copy so each caller advances its own cursor.
+func (c *chunkReader) arrayBlock(addr, size uint64) decoder {
+	if b, ok := c.arrayBlocks[addr]; ok && uint64(len(b.Data))+4 == size {
+		return b
+	}
+	d := c.r.block(c.path, addr, size)
+	d.checksum()
+	if d.err == nil && len(c.arrayBlocks) < 64 && size <= min(c.r.Limit, 1<<20)-c.retained {
+		if c.arrayBlocks == nil {
+			c.arrayBlocks = make(map[uint64]decoder)
+		}
+		c.arrayBlocks[addr] = d
+		c.retained += size
+	}
+	return d
+}
+
+func (c *chunkReader) loadPage(addr, page, size, first, count uint64) error {
+	stride := size*c.width + 4
+	if page > (Undefined-addr)/stride {
+		return &Error{c.path, c.r.Base + c.ds.Address, "array page address", ErrLimit}
+	}
+	d := c.arrayBlock(addr+page*stride, count*c.width+4)
+	if d.err != nil {
+		return d.err
+	}
+	c.fixedEntries, c.firstEntry, c.count = &d, first, count
+	return nil
+}
+
+// Each doubling-table row doubles capacity by alternating block growth
+// and pointer count growth. Small rows have individual pointers in EAIB.
+type eaGeometry struct{ minimum, directRows, directPointers, pointers, page uint64 }
+
+func (g eaGeometry) row(row uint64) (first, blocks, size uint64) {
+	return 4 + g.minimum*((1<<row)-1), 1 << (row / 2), g.minimum << ((row + 1) / 2)
+}
+
+var standardEA = eaGeometry{16, 4, 6, 31, 1024}
+
 func (c *chunkReader) extensible(i uint64) (chunkRef, error) {
 	if c.fixedEntries != nil && i >= c.firstEntry && i-c.firstEntry < c.count {
 		d := *c.fixedEntries
 		d.take((i - c.firstEntry) * c.width)
 		return c.entry(&d, c.kind, c.width)
 	}
-	index := i
-	h := c.r.block(c.path, c.ds.Address, 72)
-	h.checksum()
+	h := c.arrayBlock(c.ds.Address, 72)
 	h.expect("EAHD\x00")
 	kind, width := h.uint(1), h.uint(1)
 	params := h.take(5)
-	sizes, pointers := defaultSizes, uint64(31)
+	g := standardEA
 	if slices.Equal(params, []byte{32, 4, 64, 32, 11}) {
-		sizes, pointers = directSizes, 79
+		g = eaGeometry{64, 10, 62, 79, 2048}
 	} else if !slices.Equal(params, []byte{32, 4, 16, 4, 10}) {
 		h.fail("extensible array parameters", ErrUnsupported)
 	}
 	h.take(32)
 	total := h.uint(8)
+	if total > 1<<32 || width < 8 || width > 20 {
+		h.fail("extensible array geometry", ErrInvalid)
+	}
 	h.take(8)
 	addr := h.uint(8)
 	if h.err != nil {
@@ -231,8 +325,7 @@ func (c *chunkReader) extensible(i uint64) (chunkRef, error) {
 	if i >= total {
 		return chunkRef{addr: Undefined}, nil
 	}
-	d := c.r.block(c.path, addr, 18+4*width+pointers*8)
-	d.checksum()
+	d := c.arrayBlock(addr, 18+4*width+g.pointers*8)
 	d.expect("EAIB\x00")
 	if d.uint(1) != kind || d.uint(8) != c.ds.Address {
 		d.fail("extensible array owner", ErrInvalid)
@@ -240,36 +333,80 @@ func (c *chunkReader) extensible(i uint64) (chunkRef, error) {
 	if d.err != nil {
 		return chunkRef{}, d.err
 	}
+	c.kind, c.width = kind, width
 	if i < 4 {
-		d.take(i * width)
-		return c.entry(&d, kind, width)
+		c.fixedEntries, c.firstEntry, c.count = &d, 0, min(total, 4)
+		return c.extensible(i)
 	}
 	d.take(4 * width)
-	i -= 4
-	for _, size := range sizes {
-		n := uint64(size)
-		next := d.uint(8)
-		if i < n {
-			if next == Undefined {
-				return chunkRef{addr: Undefined}, nil
-			}
-			b := c.r.block(c.path, next, 22+n*width)
-			b.checksum()
-			b.expect("EADB\x00")
-			if b.uint(1) != kind || b.uint(8) != c.ds.Address {
-				b.fail("extensible data block owner", ErrInvalid)
-			}
-			b.take(4)
-			if b.err != nil {
-				return chunkRef{}, b.err
-			}
-			cache := b
-			c.fixedEntries = &cache
-			c.firstEntry, c.count, c.kind, c.width = index-i, min(n, total-(index-i)), kind, width
-			b.take(i * width)
-			return c.entry(&b, kind, width)
+	row := uint64(bits.Len64((i-4)/g.minimum+1) - 1)
+	first, blocks, n := g.row(row)
+	block := (i - first) / n
+	slot := g.directPointers + row - g.directRows
+	if row < g.directRows {
+		slot = block
+		for j := uint64(0); j < row; j++ {
+			slot += 1 << (j / 2)
 		}
-		i -= n
 	}
-	return chunkRef{}, fmt.Errorf("%w: indirect extensible array", ErrUnsupported)
+	d.take(slot * 8)
+	next := d.uint(8)
+	if d.err != nil {
+		return chunkRef{}, d.err
+	}
+	missing := chunkRef{addr: Undefined}
+	if next == Undefined {
+		return missing, nil
+	}
+	pages := n / g.page
+	page := (i - first) % n / g.page
+	if row >= g.directRows {
+		bitmapBytes := uint64(0)
+		if pages > 1 {
+			bitmapBytes = blocks * ((pages + 7) / 8)
+		}
+		s := c.arrayBlock(next, 22+bitmapBytes+8*blocks)
+		s.expect("EASB\x00")
+		if s.uint(1) != kind || s.uint(8) != c.ds.Address || s.uint(4) != first-4 {
+			s.fail("extensible superblock", ErrInvalid)
+		}
+		bitmap := s.take(bitmapBytes)
+		s.take(block * 8)
+		next = s.uint(8)
+		if s.err != nil {
+			return chunkRef{}, s.err
+		}
+		if next == Undefined || pages > 1 && !bitSet(bitmap, block*pages+page) {
+			return missing, nil
+		}
+	}
+	offset := first - 4 + block*n
+	if row < g.directRows {
+		offset = first - 4 + slot*n
+	}
+	first += block * n
+	length := uint64(22)
+	if pages <= 1 {
+		length += n * width
+	}
+	b := c.arrayBlock(next, length)
+	b.expect("EADB\x00")
+	if b.uint(1) != kind || b.uint(8) != c.ds.Address {
+		b.fail("extensible data block owner", ErrInvalid)
+	}
+	if b.uint(4) != offset {
+		b.fail("extensible data block offset", ErrInvalid)
+	}
+	if b.err != nil {
+		return chunkRef{}, b.err
+	}
+	if pages > 1 {
+		if err := c.loadPage(next+length, page, g.page, first+page*g.page, g.page); err != nil {
+			return chunkRef{}, err
+		}
+		c.count = min(c.count, total-c.firstEntry)
+	} else {
+		c.fixedEntries, c.firstEntry, c.count = &b, first, min(n, total-first)
+	}
+	return c.extensible(i)
 }
