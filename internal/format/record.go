@@ -74,11 +74,10 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 			return err
 		}
 	}
-	if node.Unlimited == 0 {
+	// Append supplies complete rows. A dataset with only trailing unlimited
+	// axes keeps its on-disk maxima but is not a row stream.
+	if node.Unlimited&1 == 0 {
 		return nil
-	}
-	if node.Unlimited != 1 {
-		return fmt.Errorf("%s: recording needs a leading unlimited axis: %w", path, ErrUnsupported)
 	}
 	v := node.Data
 	if v == nil || node.Rows != nil || node.Deflate != nil && (*node.Deflate < 0 || *node.Deflate > 9) {
@@ -91,7 +90,7 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 	if err != nil {
 		return fmt.Errorf("%s: chunk grid: %w", path, err)
 	}
-	st := &stream{grid: grid, index: chunkIndex{size: grid.tileBytes, filtered: node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil}}
+	st := &stream{grid: grid, index: node.chunkIndex(grid.tileBytes)}
 	rec.w.streams[node] = st
 	rec.paths[path] = node
 	if node.FillOnly {

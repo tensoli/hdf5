@@ -136,7 +136,8 @@ func (r *Recording) SetAttributes(path string, attrs map[string]*Values) error {
 	return r.rec.SetAttributes(path, attrs)
 }
 
-// Append checks the complete row batch before accepting it.
+// Append checks the complete row batch before accepting it. It grows only
+// the leading unlimited axis; all trailing extents must match the dataset.
 func (r *Recording) Append(batch map[string]*Values) error { return r.rec.Append(batch) }
 
 // Flush publishes a readable snapshot.

@@ -127,7 +127,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 			return err
 		}
 	}
-	index := chunkIndex{size: size, filtered: pipeline[1] > 0}
+	index := node.chunkIndex(size)
 	if stream != nil {
 		index = stream.index
 		data = stream.tail
@@ -262,6 +262,10 @@ type chunkIndex struct {
 	size     int
 	filtered bool
 	entries  []chunkRef
+}
+
+func (n *Node) chunkIndex(size int) chunkIndex {
+	return chunkIndex{size: size, filtered: n.Shuffle || n.Deflate != nil || n.ScaleOffset != nil}
 }
 
 func (idx chunkIndex) encoding() (kind, width byte) {

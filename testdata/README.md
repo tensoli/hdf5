@@ -62,8 +62,11 @@ unattached axis, hard aliases and sharing across groups. With `h5cc` the
 [native H5DS check](check-scales.c) inspects the Go output. The NetCDF
 classic and groups cases supply independent reader inputs.
 `TestNetCDFScaleOutput` uses `ncdump -k` and `ncdump` to check Go-created
-coordinate and matrix datasets in both models. Only the test supplies
-the classic-model marker.
+coordinate and matrix datasets with one unlimited dimension in the classic
+model and two in the enhanced model. Only tests supply the classic-model
+marker. `TestUnlimitedRecording` reopens partial and complete row batches,
+including a second unlimited axis with zero extent, and checks the final
+maxima and payload using `h5dump`.
 
 ## Object references
 

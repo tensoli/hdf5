@@ -31,7 +31,8 @@ Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
 Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.
 `storage.chunks` can [tile any axis](schema.md#multidimensional-chunks)
-for creation and recording. Appends still grow the leading axis.
+for creation and recording. [`storage.unlimited`](schema.md#unlimited-dimensions)
+accepts one or more named axes. Appends grow only the leading axis.
 Chunk indexes are selected automatically. The reader follows fixed and
 extensible array pages and V2 chunk B-trees on demand. See [index
 selection and limits](compatibility.md#file-writer).

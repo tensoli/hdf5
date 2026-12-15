@@ -1,5 +1,12 @@
 # HDF5 decisions
 
+## 2026-12-15 — Multiple unlimited schema dimensions (accepted)
+
+Extend `storage.unlimited` to select multiple named axes in any order.
+Unlisted maxima equal initial extents. Keep the row-based `Append`
+contract and separate validation of current dimensions from storage.
+See [schema examples](schema.md#unlimited-dimensions).
+
 ## 2026-12-15 — Automatic chunk indexes (accepted)
 
 Select the index from the tile grid and unlimited axes. Support paging,

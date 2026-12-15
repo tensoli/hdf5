@@ -62,8 +62,7 @@ properties:
 
 With `N=0` and `C=3`, this initializes an empty matrix with maximum shape
 `[unlimited,3]`, chunks `[256,3]` and a variable-length UTF-8 `units`
-attribute. Without chunks, storage is fixed and contiguous. Only the
-leading axis may grow. Deflate levels are
+attribute. Without chunks, storage is fixed and contiguous. Deflate levels are
 0–9. Optional `scale_offset: 7` on a chunked `float64` dataset applies
 decimal scaling before shuffle and deflate. Precisions 0–15 are supported
 with default zero fill and finite values. This is lossy: values within one
@@ -97,6 +96,29 @@ Use absolute dataset paths and `/@name` for attributes. Supply explicit
 types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
+
+## Unlimited dimensions
+
+```yaml
+dtype: float32
+shape: [T, X, 4]
+storage:
+  chunks: [16, 64, 4]
+  unlimited: [T, X]
+```
+
+With `Inputs.Dimensions` set to `T=10` and `X=100`, the current shape is
+`[10,100,4]` and `Dataset.Space.Max` is `[hdf5.Undefined,hdf5.Undefined,4]`.
+`storage.unlimited` requires chunks and a nonempty list of distinct
+dimension names. Order does not matter. Each name marks every matching
+axis without an offset. Unlisted axes keep their initial extents. An
+unlimited axis can start at zero; supply a positive chunk size.
+
+`Create`, `Begin` and `Define` use the same settings. `Append` requires
+an unlimited leading axis and complete rows. The remaining extents stay
+at their initial sizes during recording, including other unlimited axes.
+The `dimensions` keyword constrains current extents during validation
+independently of the storage settings.
 
 ## Multidimensional chunks
 

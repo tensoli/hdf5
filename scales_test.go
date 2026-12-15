@@ -88,13 +88,21 @@ func TestNetCDFScaleOutput(t *testing.T) {
 	}
 	for _, model := range []string{"netCDF-4", "netCDF-4 classic model"} {
 		t.Run(model, func(t *testing.T) {
+			x := map[string]any{"shape": []any{"X"}, "dtype": "int32", "scale": "x"}
+			storage := map[string]any{"chunks": []any{1, 2}, "shuffle": true, "deflate": 2, "unlimited": []any{"T"}}
+			xDim, signal := "x = 3 ;", "signal = 1, 2, 3, 4, 5, 6 ;"
+			if model == "netCDF-4" {
+				x["storage"] = map[string]any{"chunks": []any{2}, "unlimited": []any{"X"}}
+				storage["unlimited"] = []any{"X", "T"}
+				xDim, signal = "x = UNLIMITED ; // (3 currently)", "signal = {1, 2, 3}, {4, 5, 6} ;"
+			}
 			doc := map[string]any{
 				"required": []any{"time", "x", "signal"},
 				"properties": map[string]any{
-					"time": map[string]any{"shape": []any{2}, "dtype": "int32", "scale": "time"},
-					"x":    map[string]any{"shape": []any{3}, "dtype": "int32", "scale": "x"},
-					"signal": map[string]any{"shape": []any{2, 3}, "dtype": "int32",
-						"storage": map[string]any{"chunks": []any{1, 2}, "shuffle": true, "deflate": 2},
+					"time": map[string]any{"shape": []any{"T"}, "dtype": "int32", "scale": "time", "storage": map[string]any{"chunks": []any{2}, "unlimited": []any{"T"}}},
+					"x":    x,
+					"signal": map[string]any{"shape": []any{"T", "X"}, "dtype": "int32",
+						"storage": storage,
 						"axes": []any{
 							map[string]any{"scales": []any{"/time"}}, map[string]any{"scales": []any{"/x"}},
 						}},
@@ -111,6 +119,7 @@ func TestNetCDFScaleOutput(t *testing.T) {
 				return v
 			}
 			file, _ := createdSource(t, doc, hdf5.Inputs{
+				Dimensions:     map[string]uint64{"T": 2, "X": 3},
 				LinkOrder:      map[string][]string{"/": {"time", "x", "signal"}},
 				AttributeOrder: map[string][]string{"/time": {"NAME", "CLASS", "REFERENCE_LIST"}},
 				Values: map[string]*hdf5.Values{
@@ -126,7 +135,7 @@ func TestNetCDFScaleOutput(t *testing.T) {
 				t.Fatalf("%v: %s", err, out)
 			}
 			s := strings.Join(strings.Fields(string(out)), " ")
-			for _, want := range []string{"time = 2 ;", "x = 3 ;", "int signal(time, x)", "int time(time)", "int x(x)", "time = 10, 20 ;", "x = 2, 4, 6 ;", "signal = 1, 2, 3, 4, 5, 6 ;"} {
+			for _, want := range []string{"time = UNLIMITED ; // (2 currently)", xDim, "int signal(time, x)", "int time(time)", "int x(x)", "time = 10, 20 ;", "x = 2, 4, 6 ;", signal} {
 				if !strings.Contains(s, want) {
 					t.Fatalf("missing %q: %s", want, s)
 				}

@@ -101,8 +101,8 @@ are outside this profile.
 The writer selects a single-chunk descriptor for a fixed dataset with
 one tile, a fixed array for other fixed grids, an extensible array for
 one unlimited axis and a V2 B-tree for multiple unlimited axes. Array
-pages hold 1,024 entries. The internal writer supports any combination
-of unlimited axes; the schema currently exposes only the leading one.
+pages hold 1,024 entries. The [schema](schema.md#unlimited-dimensions)
+supports multiple unlimited axes and leading-axis appends.
 The writer bounds materialized grids at 2,097,152 slots including holes,
 unfiltered chunks at 64 MiB and packed V2 chunk records at 64 MiB per
 dataset. These are writer memory limits, not read limits.

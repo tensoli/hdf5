@@ -225,7 +225,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	}
 	header = append(header, msgs.encoder...)
 	_, err := w.emit(header.seal())
-	if err == nil && w.fixed != nil && node.Data != nil && node.Unlimited == 0 {
+	if err == nil && w.fixed != nil && node.Data != nil && node.Unlimited&1 == 0 {
 		w.fixed[node] = addr
 	}
 	return addr, err

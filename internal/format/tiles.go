@@ -2,6 +2,7 @@ package format
 
 import (
 	"math"
+	"math/bits"
 	"slices"
 )
 
@@ -35,6 +36,11 @@ func gridFor(node *Node, recording bool) (tileGrid, error) {
 	if err != nil {
 		return g, err
 	}
+	if g.rowBytes == 0 {
+		// A zero-width row changes the dataspace but consumes no slots.
+		g.maxRows = Undefined - 1
+		return g, nil
+	}
 	limit := uint64(math.MaxInt)
 	if recording {
 		limit = 64 << 20
@@ -44,6 +50,11 @@ func gridFor(node *Node, recording bool) (tileGrid, error) {
 		return g, err
 	}
 	slots := uint64(maxIndexEntries)
+	if recording && bits.OnesCount32(node.Unlimited) > 1 {
+		// A flush must be able to publish even a completely populated tree.
+		idx := node.chunkIndex(g.tileBytes)
+		slots = min(slots, uint64(maxChunkRecordsBytes/idx.treeRecordWidth(len(c))))
+	}
 	g.tilesPerBand = 1
 	for i := 1; i < len(c); i++ {
 		n := (v.Shape[i]-1)/c[i] + 1

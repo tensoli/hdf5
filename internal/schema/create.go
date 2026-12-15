@@ -19,7 +19,7 @@ import (
 
 type storage struct {
 	chunks      []axis
-	unlimited   string
+	unlimited   uint32
 	shuffle     bool
 	deflate     *int
 	scaleOffset *int
@@ -28,6 +28,7 @@ type storage struct {
 
 func parseStorage(doc map[string]any) (storage, error) {
 	var st storage
+	var unlimited []any
 	raw, present := doc["storage"]
 	if !present {
 		return st, nil
@@ -51,13 +52,10 @@ func parseStorage(doc map[string]any) (storage, error) {
 			st.chunks = dims
 		case "unlimited":
 			names, ok := x.([]any)
-			if !ok || len(names) != 1 {
-				return st, errors.New("expected one unlimited dimension")
+			if !ok || len(names) == 0 || len(names) > 32 {
+				return st, errors.New("storage.unlimited requires 1–32 dimension names")
 			}
-			st.unlimited, _ = names[0].(string)
-			if !dimensionName.MatchString(st.unlimited) {
-				return st, errors.New("invalid unlimited dimension")
-			}
+			unlimited = names
 		case "shuffle":
 			b, ok := x.(bool)
 			if !ok {
@@ -87,7 +85,7 @@ func parseStorage(doc map[string]any) (storage, error) {
 			return st, fmt.Errorf("unknown storage setting %q", key)
 		}
 	}
-	if (st.unlimited != "" || st.shuffle || st.deflate != nil || st.scaleOffset != nil) && len(st.chunks) == 0 {
+	if (len(unlimited) > 0 || st.shuffle || st.deflate != nil || st.scaleOffset != nil) && len(st.chunks) == 0 {
 		return st, errors.New("storage.chunks is required")
 	}
 	if len(st.chunks) > 0 {
@@ -95,8 +93,24 @@ func parseStorage(doc map[string]any) (storage, error) {
 		if err != nil || len(shape) != len(st.chunks) {
 			return st, errors.New("chunk rank differs from shape")
 		}
-		if st.unlimited != "" && (shape[0].name != st.unlimited || shape[0].offset != 0) {
-			return st, errors.New("only the leading dimension can grow")
+		for _, raw := range unlimited {
+			name, ok := raw.(string)
+			if !ok || !dimensionName.MatchString(name) {
+				return st, errors.New("invalid unlimited dimension name")
+			}
+			var mask uint32
+			for i, a := range shape {
+				if a.name == name && a.offset == 0 {
+					mask |= 1 << i
+				}
+			}
+			if mask == 0 {
+				return st, fmt.Errorf("unlimited dimension %q must appear without an offset in shape", name)
+			}
+			if st.unlimited&mask != 0 {
+				return st, fmt.Errorf("duplicate unlimited dimension %q", name)
+			}
+			st.unlimited |= mask
 		}
 	}
 	return st, nil
@@ -438,9 +452,7 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, att
 		return err
 	}
 	node.Deflate, node.Shuffle = st.deflate, st.shuffle
-	if st.unlimited != "" {
-		node.Unlimited = 1
-	}
+	node.Unlimited = st.unlimited
 	node.ScaleOffset = st.scaleOffset
 	v := in.Values[path]
 	supplied := v != nil

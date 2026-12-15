@@ -218,7 +218,12 @@ func TestStorageSettings(t *testing.T) {
 	for _, tc := range []struct{ from, to string }{
 		{`"fill":0`, `"scale_offset":7`},
 		{`"deflate":4`, `"deflate":10`}, {`"chunks":[256,"C"]`, `"chunks":[0,"C"]`},
-		{`"unlimited":["N"]`, `"unlimited":["C"]`}, {`"shuffle":true`, `"other":true`},
+		{`"unlimited":["N"]`, `"unlimited":["N","N"]`},
+		{`"unlimited":["N"]`, `"unlimited":["N","absent"]`},
+		{`"unlimited":["N"]`, `"unlimited":["*"]`},
+		{`"unlimited":["N"]`, `"unlimited":[]`},
+		{`"unlimited":["N"]`, `"unlimited":["N",2]`},
+		{`"shuffle":true`, `"other":true`},
 	} {
 		var doc map[string]any
 		if err := json.Unmarshal([]byte(strings.Replace(measurement, tc.from, tc.to, 1)), &doc); err != nil {

@@ -1,17 +1,24 @@
 package format
 
+const maxChunkRecordsBytes = 64 << 20
+
+func (idx chunkIndex) treeRecordWidth(rank int) int {
+	_, entry := idx.encoding()
+	return int(entry) + 8*rank
+}
+
 // The last coordinate varies fastest in both the input grid and the
 // lexicographically sorted V2 keys. Absent chunks have no record.
 func (w *writer) chunkTree(node *Node, idx chunkIndex) (uint64, error) {
-	filtered, entry := idx.encoding()
-	width := int(entry) + 8*len(node.Chunks)
+	filtered, _ := idx.encoding()
+	width := idx.treeRecordWidth(len(node.Chunks))
 	var records encoder
 	coords := make([]uint64, len(node.Chunks))
 	for i, ref := range idx.entries {
 		if ref.addr == Undefined {
 			continue
 		}
-		if len(records) > (64<<20)-width {
+		if len(records) > maxChunkRecordsBytes-width {
 			return 0, ErrLimit
 		}
 		var err error
