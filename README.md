@@ -68,6 +68,9 @@ The executable needs no external HDF5 tools. Cobra and YAML are CLI-only.
 hdf5 tree testdata/tup-pda.hd5 --attributes
 hdf5 dump testdata/tis-mrm.hd5
 hdf5 read testdata/tup-pda.hd5 /pda/scan --slice '0:2,:'
+hdf5 schema testdata/tis-mrm.hd5 > schema.yaml
+hdf5 check schema.yaml --creation
+hdf5 validate testdata/tis-mrm.hd5 schema.yaml
 ```
 
 ## Go API
@@ -196,8 +199,9 @@ writes, partial reads, extendible datasets and coordinated appends.
 Earlier producers used some older structures. `h5repack --latest` alone
 retained most v1 chunk indexes in the fixture corpus. See the
 [conversion results](docs/compatibility.md#conversion-experiment) before repacking.
-Broad legacy support, arbitrary file restructuring and schema inference
-are outside the initial scope unless an application requires them.
+Broad legacy support and arbitrary file restructuring remain outside the
+initial scope. The CLI extracts observed schemas; it does not infer intent
+from coincidentally equal extents.
 
 ## First-release acceptance
 

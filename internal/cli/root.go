@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/tensoli/hdf5/internal/inspect"
+	"github.com/tensoli/hdf5/internal/schema"
 )
 
 type app struct {
@@ -85,7 +86,31 @@ func Run(args []string, out, stderr io.Writer) int {
 	s.Flags().BoolVar(&opts.Generalize, "generalize", false, "replace independent extents with wildcards")
 	s.Flags().StringArrayVar(&opts.Dimensions, "dimension", nil, "bind NAME=/path:axis,/other:axis")
 	add("validate FILE SCHEMA", "Validate a file against a schema", 2, 2, a.validate)
-	add("check SCHEMA", "Compile a YAML or JSON schema", 1, 1, func(args []string) error { _, err := loadSchema(args[0]); return a.verdict(err) })
+	var creation bool
+	check := add("check SCHEMA", "Compile a YAML or JSON schema", 1, 1, func(args []string) error {
+		s, err := loadSchema(args[0])
+		if err != nil || !creation {
+			return a.verdict(err)
+		}
+		plan, err := s.Resolve(schema.Request{})
+		if err != nil {
+			return a.emit(object{"valid": true, "creation": object{"ready": false, "error": err.Error()}})
+		}
+		return a.emit(object{"valid": true, "creation": plan})
+	})
+	check.Flags().BoolVar(&creation, "creation", false, "show missing creation inputs")
+	var c createFlags
+	create := add("create SCHEMA OUTPUT", "Create an HDF5 file from a schema", 2, 2, func(args []string) error { return a.create(args, c) })
+	flags := create.Flags()
+	flags.StringVar(&c.inputs, "inputs", "", "YAML initialization document")
+	flags.StringArrayVar(&c.dims, "dim", nil, "NAME=SIZE")
+	flags.StringArrayVar(&c.groups, "group", nil, "optional group path")
+	flags.StringArrayVar(&c.shapes, "shape", nil, "/path=ROWS,COLUMNS")
+	flags.StringArrayVar(&c.values, "set", nil, "/path=YAML value")
+	flags.StringArrayVar(&c.files, "file", nil, "/path=FILE containing packed rows")
+	flags.BoolVar(&c.force, "force", false, "replace an existing destination")
+	flags.BoolVar(&c.dry, "dry-run", false, "show the resolved plan without writing")
+	flags.BoolVar(&c.tree, "tree", false, "display dry run as a tree")
 	add("version", "Print build information", 0, 0, func([]string) error {
 		data := map[string]any{"version": "devel"}
 		if b, ok := debug.ReadBuildInfo(); ok {

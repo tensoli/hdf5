@@ -32,3 +32,63 @@ relationship. Bind axes explicitly with `--dimension 'N=/time:0,/data:0'`.
 `check SCHEMA` compiles a YAML or JSON document. `validate FILE SCHEMA`
 validates structure and scalar constraints, not array contents. Use `-`
 for a document on stdin.
+
+## Creation
+
+`check SCHEMA --creation` reports unresolved inputs. `create SCHEMA OUTPUT`
+resolves required names and paths selected by user inputs, checks the plan,
+writes a fresh staging file, validates it, then publishes it. Overwriting
+requires `--force`. Use `--dry-run` or `--dry-run --tree` to inspect the
+plan without writing. Final file validation runs only on an actual write.
+
+```yaml
+# schema.yaml
+kind: group
+required: [data]
+properties:
+  data:
+    dtype: float32
+    shape: [N, C]
+    storage: {chunks: [128, C], unlimited: [N]}
+    attributes:
+      required: [units]
+      properties:
+        units: {dtype: string, shape: [], default: counts}
+```
+
+```sh
+hdf5 create schema.yaml empty.h5 --dim N=0 --dim C=3
+hdf5 create schema.yaml sample.h5 --set '/data=[[1,2],[3,4]]'
+hdf5 schema sample.h5 --storage --defaults | hdf5 create - copy.h5
+```
+
+The last command initializes the structure; it does not copy array data.
+`--inputs FILE` accepts the following sections, all optional:
+
+```yaml
+dimensions:
+  B: 128
+  /function/1: {N: 0, C: 3}
+groups: [/events]
+shapes:
+  /pressure: [600]
+values:
+  /@name: Example
+  /pressure/@rate: 10
+  /function/1/definition: [{ordinal: 1}, {ordinal: 2}, {ordinal: 3}]
+files:
+  /method: method.yaml
+  /channel: {path: traces.bin, shape: [100], offset: 8, stride: 64}
+```
+
+Each path must match a concrete property or a single creation pattern in
+your schema. Include mandatory attributes unless supplied by `const` or
+`default`. Scalar and rectangular YAML values infer dimensions within
+the declaring scope. Wildcards are independent. `--dim N=3` supplies a
+global fallback; scoped entries override it. Repeat `--group /events`,
+`--shape /matrix=3,2`, `--set '/@name=Example'` and `--file /method=FILE`
+to select or override entries. Values use YAML syntax; quote numeric
+strings inside the argument. Binary files supply packed file-order rows
+for fixed datasets. Paths in the document are relative to that document;
+flag paths are relative to the working directory. Offset and stride are
+bytes. Contiguous vectors infer their length from the remaining bytes.

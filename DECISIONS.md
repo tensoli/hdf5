@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Schema-driven CLI creation (accepted)
+
+Resolve patterns, scoped dimensions and wildcard extents before running
+the existing planner. Keep creation inputs independent of the validation
+schema. Use the same plan for preview and writing; check the staged
+file against the original schema. This avoids per-producer CLI logic
+and preserves existing Go callers. See [creation](docs/cli.md#creation).
+
 ## 2026-12-15 — Standalone CLI (accepted)
 
 Ship one `hdf5` command in this module. Keep binary operations in the Go

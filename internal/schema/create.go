@@ -293,9 +293,14 @@ type Inputs struct {
 }
 
 func (s *Schema) Plan(in Inputs) (*format.Node, error) {
+	return s.plan(planner{Inputs: in, root: s.document})
+}
+
+func (s *Schema) plan(p planner) (*format.Node, error) {
+	in := &p.Inputs
 	in.Values = maps.Clone(in.Values)
 	in.Rows = maps.Clone(in.Rows)
-	root, err := (planner{in, s.document}).plan("/", s.document, false)
+	root, err := p.plan("/", p.root, false)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +329,8 @@ func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 
 type planner struct {
 	Inputs
-	root map[string]any
+	root  map[string]any
+	local map[string]map[string]uint64
 }
 
 func (in planner) namedType(p string) (format.Datatype, error) {
@@ -463,6 +469,9 @@ func (in planner) plan(path string, doc map[string]any, attr bool) (*format.Node
 }
 
 func (in planner) dataset(path string, doc map[string]any, node *format.Node, attr bool) error {
+	if dims := in.local[path]; dims != nil {
+		in.Dimensions = dims
+	}
 	t, err := parseType(doc["dtype"])
 	if err != nil {
 		return err
@@ -624,6 +633,11 @@ func (s *Schema) Create(f *os.File, in Inputs) error {
 	if err != nil {
 		return err
 	}
+	return s.WritePlan(f, root)
+}
+
+// WritePlan publishes a resolved tree to a fresh caller-owned staging file.
+func (s *Schema) WritePlan(f *os.File, root *format.Node) error {
 	n, err := format.Write(f, root)
 	if err != nil {
 		return err

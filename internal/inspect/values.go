@@ -158,8 +158,17 @@ func Flat(v *format.Values, fields []string) ([]any, error) {
 			out[i] = hex.EncodeToString(v.Raw[i*v.Type.Size : (i+1)*v.Type.Size])
 		}
 	case "vlen":
+		remaining := 1 << 20
 		for i, b := range v.Variable {
-			out[i] = b
+			remaining -= len(b)
+			if remaining < 0 {
+				return nil, format.ErrLimit
+			}
+			x, err := Flat(&format.Values{Type: *v.Type.Base, Raw: b}, nil)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = x
 		}
 		for i := range v.Sequences {
 			x, err := Decode(&v.Sequences[i], nil)

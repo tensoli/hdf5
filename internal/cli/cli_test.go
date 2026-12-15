@@ -47,3 +47,74 @@ func TestInspection(t *testing.T) {
 	}
 	run(t, 2, "read", f, "/pda/scan", "--slice", "0:3,:")
 }
+
+func TestCreate(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	doc := write("schema.yaml", `
+kind: group
+required: [method]
+properties:
+  method: {dtype: uint8, shape: [Y]}
+  signals:
+    kind: group
+    patternProperties:
+      '^s[0-9]+$':
+        kind: group
+        required: [data, offsets]
+        properties:
+          data: {dtype: float32, shape: [N, C], storage: {chunks: [2, C], unlimited: [N]}}
+          offsets: {dtype: uint64, shape: [N+1]}
+  pump:
+    kind: group
+    patternProperties:
+      '^p.+$':
+        dtype: float32
+        shape: ['*']
+        attributes:
+          required: [rate]
+          properties:
+            rate: {dtype: uint32, shape: [], minimum: 1}
+`)
+	write("data.bin", "abc")
+	inputs := write("in.yaml", `
+dimensions:
+  /signals/s2: {N: 0, C: 3}
+values:
+  /signals/s1/data: [[1,2],[3,4]]
+  /pump/pressure: [1, 2, 3]
+  /pump/pressure/@rate: 20
+files:
+  /method: data.bin
+`)
+	dest := filepath.Join(dir, "file.h5")
+	args := []string{"create", doc, dest, "--inputs", inputs}
+	run(t, 0, append(args, "--dry-run", "--tree")...)
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatal("dry run wrote a file")
+	}
+	run(t, 0, args...)
+	run(t, 0, "validate", dest, doc)
+	run(t, 2, args...)
+	for _, flag := range []string{"/signals/s1/offsets=[1,2]", "/pump/pressure/@rate=0", "/pump/bad=[1]", "/signals/s1/data=[[1],[2,3]]"} {
+		run(t, 2, append(args, "--force", "--set", flag)...)
+	}
+	if got := run(t, 0, "read", dest, "/method"); got != "[97, 98, 99]\n" {
+		t.Fatal(got)
+	}
+	tree := run(t, 0, "tree", dest)
+	for _, want := range []string{"float32[0, 3]", "uint64[3]", "uint64[1]", "float32[2, 2]"} {
+		if !strings.Contains(tree, want) {
+			t.Fatal(tree)
+		}
+	}
+	extracted := write("new.yaml", run(t, 0, "schema", dest, "--storage", "--defaults"))
+	run(t, 0, "create", extracted, dest, "--force")
+	run(t, 0, "validate", dest, doc)
+}
