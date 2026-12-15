@@ -14,8 +14,18 @@ import (
 // Scan splits selections rather than assuming that a whole row fits in memory.
 // Variable-length payloads can exceed the estimate, so retry smaller rectangles.
 func (f *File) Scan(p string, ds *format.Dataset, visit func(*format.Selection, *format.Values) error) error {
+	return f.ScanSelection(p, ds, nil, visit)
+}
+
+// ScanSelection splits a strided selection into bounded, row-major blocks.
+func (f *File) ScanSelection(p string, ds *format.Dataset, selection *format.Selection, visit func(*format.Selection, *format.Values) error) error {
 	shape := ds.Space.Shape
 	sel := &format.Selection{Start: make([]uint64, len(shape)), Count: slices.Clone(shape)}
+	if selection != nil {
+		sel.Start = slices.Clone(selection.Start)
+		sel.Count = slices.Clone(selection.Count)
+		sel.Stride = selection.Stride
+	}
 	var scan func() error
 	scan = func() error {
 		_, err := format.ByteSize(max(16, ds.Type.Size), sel.Count, 4<<20)
@@ -34,10 +44,14 @@ func (f *File) Scan(p string, ds *format.Dataset, visit func(*format.Selection, 
 		if err := scan(); err != nil {
 			return err
 		}
-		sel.Start[axis] += n / 2
+		step := uint64(1)
+		if len(sel.Stride) != 0 {
+			step = sel.Stride[axis]
+		}
+		sel.Start[axis] += n / 2 * step
 		sel.Count[axis] = n - n/2
 		err = scan()
-		sel.Start[axis] -= n / 2
+		sel.Start[axis] -= n / 2 * step
 		sel.Count[axis] = n
 		return err
 	}
@@ -65,6 +79,36 @@ func (f *File) Verify() (Map, error) {
 	return Map{"valid": err == nil, "datasets": datasets, "attributes": attrs}, err
 }
 
+// Floats converts a bounded numeric block for statistical or visual analysis.
+func Floats(v *format.Values) ([]float64, error) {
+	switch Label(v.Type) {
+	case "float64":
+		return format.Numbers[float64](v)
+	case "float32":
+		ns, err := format.Numbers[float32](v)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]float64, len(ns))
+		for i, n := range ns {
+			out[i] = float64(n)
+		}
+		return out, nil
+	}
+	if v.Type.Class != "int" && v.Type.Class != "uint" {
+		return nil, fmt.Errorf("expected numeric values")
+	}
+	raw, err := Flat(v, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]float64, len(raw))
+	for i, n := range raw {
+		out[i] = reflect.ValueOf(n).Convert(reflect.TypeFor[float64]()).Float()
+	}
+	return out, nil
+}
+
 func (f *File) Stats(p string) (Map, error) {
 	o, err := f.Lookup(p)
 	if err != nil || o.Dataset == nil {
@@ -76,12 +120,11 @@ func (f *File) Stats(p string) (Map, error) {
 	var n, missing uint64
 	var mean, m2, lo, hi float64
 	err = f.Scan(p, o.Dataset, func(_ *format.Selection, v *format.Values) error {
-		xs, err := Flat(v, nil)
+		xs, err := Floats(v)
 		if err != nil {
 			return err
 		}
-		for _, raw := range xs {
-			x := reflect.ValueOf(raw).Convert(reflect.TypeFor[float64]()).Float()
+		for _, x := range xs {
 			if math.IsNaN(x) || math.IsInf(x, 0) {
 				missing++
 				continue

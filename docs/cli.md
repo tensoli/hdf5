@@ -19,6 +19,7 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
   Use slices for large data: a selection has a 64 MiB read budget and
   a one-million-element presentation limit.
 - `version`: report Go and build information.
+- `plot FILE PATH`: draw a [terminal plot](#terminal-plots).
 - `verify FILE`: decode all locally stored datasets and attributes, checking
   checksums where present. Does not follow external links.
 - `stats FILE PATH`: finite count, non-finite count (`missing`), minimum,
@@ -26,6 +27,46 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 - `diff BEFORE AFTER [--storage] [--values] [--ignore-dimensions]`:
   compare object paths, links, types, shapes and attributes. Storage and
   dataset contents are opt-in. Value comparison requires dimensions.
+
+## Terminal plots
+
+```text
+hdf5 plot FILE PATH [--slice EXPR] [--width N] [--height N]
+    [--scale linear|log|sqrt] [--reduce max|mean|min]
+    [--color auto|always|never] [--ascii] [--x PATH] [--y PATH]
+```
+
+```sh
+hdf5 plot testdata/tup-boundary.hd5 /pda/scan
+hdf5 plot testdata/tup-boundary.hd5 /pda/scan --slice '0:129:2,0'
+hdf5 plot testdata/tis-profile.hd5 /ms/function/1/continuum --slice '1,:'
+```
+
+Use `read` slice syntax. One varying dimension draws a bar chart; two draw
+a heatmap with columns along x and rows down y. Slice larger arrays first.
+Bins group consecutive indices. The first attached dimension scale supplies
+tick values, otherwise indices are used. `--x` and `--y` override coordinates
+with absolute paths to numeric vectors matching the **unsliced** dimensions.
+
+- A `sample_rate_hz` attribute converts sample indices to elapsed minutes.
+  PDA matrices with `wavelength_nm` show time horizontally and wavelength
+  vertically. Select a row for a spectrum or a column for a chromatogram.
+- TIS `continuum` groups accept `scan,sample` selections. Selected scans
+  must share a grid, length and encoding (float32 or uint16). The plot uses
+  retention time in seconds and m/z when the axis length matches, otherwise
+  sample indices. Select at most 1,048,576 scans at once.
+
+The reader streams bounded blocks, skips non-finite values and reduces each
+bin to its maximum by default. `Max` reports the original peak and coordinates
+even with `mean` or `min`. The display maps the reduced range to 0–1 before
+applying linear, square root or log contrast (`log(1+999x)/log(1000)`).
+Nonnegative heatmaps and PDA heatmaps default to log; other plots use linear.
+
+Width and height limit the plot area in terminal cells (0 fits the terminal,
+80×24 fallback including labels). Colored heatmaps use two pixels per row.
+Auto color uses the fixed Inferno gradient on terminals, adapting to advertised
+color depth. Pipes, `TERM=dumb` and `NO_COLOR` disable auto color. `--ascii`
+uses plain characters without color. Output is text only.
 
 ## Schemas
 

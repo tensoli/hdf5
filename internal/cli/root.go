@@ -80,6 +80,18 @@ func Run(args []string, out, stderr io.Writer) int {
 	r.Flags().StringVar(&a.slice, "slice", "", "zero-based start:stop:step per axis, separated by commas")
 	r.Flags().StringVar(&a.field, "field", "", "comma-separated compound fields")
 	r.Flags().StringVar(&a.format, "format", "", "yaml, json or csv")
+	var plot plotOptions
+	pc := add("plot FILE PATH", "Plot a numeric series or heatmap in the terminal", 2, 2, func(args []string) error { return a.plot(args, plot) })
+	pf := pc.Flags()
+	pf.StringVar(&plot.slice, "slice", "", "zero-based start:stop:step per axis, separated by commas")
+	pf.IntVar(&plot.width, "width", 0, "plot columns (default: fit terminal)")
+	pf.IntVar(&plot.height, "height", 0, "plot rows (default: fit terminal)")
+	pf.StringVar(&plot.scale, "scale", "", "linear, log or sqrt")
+	pf.StringVar(&plot.reduce, "reduce", "max", "max, mean or min per display bin")
+	pf.StringVar(&plot.color, "color", "auto", "auto, always or never")
+	pf.BoolVar(&plot.ascii, "ascii", false, "use plain ASCII without color")
+	pf.StringVar(&plot.x, "x", "", "horizontal coordinate dataset")
+	pf.StringVar(&plot.y, "y", "", "vertical coordinate dataset for heatmaps")
 	var opts inspect.ExtractOptions
 	s := add("schema FILE", "Extract a reusable schema", 1, 1, func(args []string) error { return a.extract(args[0], opts) })
 	s.Flags().BoolVar(&opts.Storage, "storage", false, "include supported creation settings")

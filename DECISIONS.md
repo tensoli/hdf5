@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Terminal plots (accepted)
+
+Render [numeric plots](docs/cli.md#terminal-plots) in the standalone CLI
+using bounded selections. Preserve narrow peaks with maximum aggregation
+by default. Use one fixed Inferno gradient with automatic color detection
+instead of a palette selector. Keep instrument display conventions out of
+the HDF5 reader.
+
 ## 2026-12-15 — Schema-driven CLI creation (accepted)
 
 Resolve patterns, scoped dimensions and wildcard extents before running
