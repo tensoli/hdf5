@@ -58,6 +58,8 @@ for metadata, `Preview` for small values and `Values.Field` or
 on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`
 with `hdf5.Inputs{Dimensions: ..., Values: ...}`. For [recording](schema.md#recording)
 use `Append`, `Flush` and `Finish`; close the file in the application.
+Use keyed `Inputs` literals. For fixed datasets, [row sources](schema.md#row-sources)
+stream committed data directly from open files.
 
 ## Development
 

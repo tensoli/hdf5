@@ -43,7 +43,7 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 	}
 	var data []byte
 	stream := w.streams[node]
-	if stream == nil {
+	if stream == nil && node.Rows == nil {
 		data, err = w.pack(v)
 		if err != nil {
 			return err
@@ -54,7 +54,18 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 			return ErrInvalid
 		}
 		addr := uint64(Undefined)
-		if len(data) > 0 {
+		length := uint64(len(data))
+		if node.Rows != nil {
+			addr = w.end
+			err = node.Rows.copyRows(node, 0, func(b []byte) error { _, e := w.emit(b); return e })
+			if err != nil {
+				return err
+			}
+			length = w.end - addr
+			if length == 0 {
+				addr = Undefined
+			}
+		} else if len(data) > 0 {
 			addr, err = w.emit(data)
 			if err != nil {
 				return err
@@ -62,7 +73,7 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 		}
 		layout := encoder{4, 1}
 		layout.u64(addr)
-		layout.u64(uint64(len(data)))
+		layout.u64(length)
 		return msgs.message(8, layout)
 	}
 	if len(node.Chunks) != len(v.Shape) {
@@ -111,6 +122,14 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 		}
 	}
 	index := chunkIndex{size: size, filtered: pipeline[1] > 0, unlimited: node.Unlimited}
+	if node.Rows != nil {
+		if (v.Shape[0]-1)/node.Chunks[0] >= 1<<20 {
+			return ErrLimit
+		}
+		if err := node.Rows.copyRows(node, size, func(b []byte) error { return w.storeChunk(node, &index, b) }); err != nil {
+			return err
+		}
+	}
 	if stream != nil {
 		index = stream.index
 		data = stream.tail
@@ -160,14 +179,21 @@ func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
 	}
 	if node.Deflate != nil {
 		var buf bytes.Buffer
-		z, err := zlib.NewWriterLevel(&buf, *node.Deflate)
-		if err != nil {
+		z := w.deflater
+		if z == nil || w.level != *node.Deflate {
+			var err error
+			z, err = zlib.NewWriterLevel(&buf, *node.Deflate)
+			if err != nil {
+				return err
+			}
+			w.deflater, w.level = z, *node.Deflate
+		} else {
+			z.Reset(&buf)
+		}
+		if _, err := z.Write(p); err != nil {
 			return err
 		}
-		if _, err = z.Write(p); err != nil {
-			return err
-		}
-		if err = z.Close(); err != nil {
+		if err := z.Close(); err != nil {
 			return err
 		}
 		p = buf.Bytes()

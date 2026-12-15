@@ -3,6 +3,8 @@ package schema
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +24,48 @@ const measurement = `{
    }
  }
 }`
+
+func TestRowSources(t *testing.T) {
+	s := compile(t, `{"properties":{"signals":{"properties":{
+	"second":{"shape":[5],"dtype":"uint8","storage":{"chunks":[3],"deflate":4,"fill":9}},
+	"all":{"shape":[5,2],"dtype":"uint8"}}}}}`)
+	raw := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}
+	in := Inputs{Rows: map[string]format.RowSource{
+		"/signals/second": {Reader: bytes.NewReader(raw), Offset: 1, Stride: 2},
+		"/signals/all":    {Reader: bytes.NewReader(raw)},
+	}}
+	f, err := os.CreateTemp(t.TempDir(), "rows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = s.Create(f, in); err != nil {
+		t.Fatal(err)
+	}
+	src := source(t, f.Name())
+	m, err := format.Inspect(src, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string][]byte{"/signals/second": {1, 3, 5, 7, 9}, "/signals/all": raw[:10]} {
+		v, err := m.Read(src, path, nil, 1<<20)
+		if err != nil || !bytes.Equal(v.Raw, want) {
+			t.Fatal(path, v, err)
+		}
+	}
+	for _, tc := range []struct {
+		stride uint64
+		want   error
+	}{{3, io.ErrUnexpectedEOF}, {^uint64(0), format.ErrLimit}} {
+		if err = f.Truncate(0); err != nil {
+			t.Fatal(err)
+		}
+		in.Rows["/signals/second"] = format.RowSource{Reader: bytes.NewReader(raw), Stride: tc.stride}
+		if err = s.Create(f, in); !errors.Is(err, tc.want) {
+			t.Fatal(err)
+		}
+	}
+}
 
 func TestCreateMeasurement(t *testing.T) {
 	s := compile(t, measurement)

@@ -25,6 +25,7 @@ type (
 	Number    = format.Number
 	Error     = format.Error
 	Inputs    = schema.Inputs
+	RowSource = format.RowSource
 	Recording = schema.Recording
 )
 

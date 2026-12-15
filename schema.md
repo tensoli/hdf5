@@ -76,6 +76,15 @@ types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
 
+## Row sources
+
+`Inputs.Rows` maps fixed dataset paths to file-order `RowSource` values.
+The schema determines the type and shape. `Offset` and `Stride` are bytes;
+zero stride means packed rows. For example, `hdf5.RowSource{Reader: traces,
+Offset: 8, Stride: 64}` selects the second float64 of each eight-value row.
+Only the declared rows are read. Keep the reader stable through creation.
+Do not supply both `Rows` and `Values` for a path.
+
 ## Recording
 
 `internal/schema` starts a recording with `Begin` on a fresh caller-owned

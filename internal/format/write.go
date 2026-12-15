@@ -1,6 +1,7 @@
 package format
 
 import (
+	"compress/zlib"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ type Node struct {
 	Children           map[string]*Node
 	Attrs              map[string]*Values
 	Data               *Values
+	Rows               *RowSource
 	Chunks             []uint64
 	Unlimited, Shuffle bool
 	Deflate            *int
@@ -42,10 +44,12 @@ func (e *encoder) message(id byte, p []byte) error {
 }
 
 type writer struct {
-	dst     io.WriterAt
-	end     uint64
-	streams map[*Node]*stream
-	fixed   map[*Node]uint64
+	deflater *zlib.Writer
+	level    int
+	dst      io.WriterAt
+	end      uint64
+	streams  map[*Node]*stream
+	fixed    map[*Node]uint64
 }
 
 func (w *writer) emit(data []byte) (uint64, error) {

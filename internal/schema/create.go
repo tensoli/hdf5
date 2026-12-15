@@ -223,16 +223,21 @@ func literal(dt format.Datatype, x any) ([]byte, error) {
 type Inputs struct {
 	Dimensions map[string]uint64
 	Values     map[string]*format.Values
+	Rows       map[string]format.RowSource
 }
 
 func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 	in.Values = maps.Clone(in.Values)
+	in.Rows = maps.Clone(in.Rows)
 	root, err := in.plan("/", s.document, false)
 	if err != nil {
 		return nil, err
 	}
 	if len(in.Values) > 0 {
 		return nil, fmt.Errorf("unused input %q", slices.Sorted(maps.Keys(in.Values))[0])
+	}
+	if len(in.Rows) > 0 {
+		return nil, fmt.Errorf("unused row source %q", slices.Sorted(maps.Keys(in.Rows))[0])
 	}
 	return root, nil
 }
@@ -241,6 +246,9 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 	node := &format.Node{Children: map[string]*format.Node{}, Attrs: map[string]*format.Values{}}
 	group := path == "/" || doc["kind"] == "group" || doc["properties"] != nil && doc["dtype"] == nil
 	if !group {
+		if _, ok := in.Rows[path]; ok && attr {
+			return nil, fmt.Errorf("%s: row source for attribute", path)
+		}
 		if attr && doc["storage"] != nil {
 			return nil, fmt.Errorf("%s: storage is only valid for datasets", path)
 		}
@@ -264,8 +272,15 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 		}
 		for _, name := range slices.Sorted(maps.Keys(props)) {
 			childPath := prefix + name
-			if !slices.Contains(required, any(name)) && in.Values[childPath] == nil {
+			_, rows := in.Rows[childPath]
+			if !slices.Contains(required, any(name)) && in.Values[childPath] == nil && !rows {
 				requested := false
+				for key := range in.Rows {
+					if strings.HasPrefix(key, childPath+"/") {
+						requested = true
+						break
+					}
+				}
 				for key := range in.Values {
 					if strings.HasPrefix(key, childPath+"/") {
 						requested = true
@@ -357,6 +372,14 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 		if err != nil {
 			return err
 		}
+	}
+	if rows, ok := in.Rows[path]; ok {
+		if supplied || node.Unlimited || len(shape) == 0 || rows.Reader == nil || v.Type.Variable || v.Type.Class == "vlen" {
+			return errors.New("row source requires a fixed dataset without explicit values")
+		}
+		delete(in.Rows, path)
+		node.Rows = &rows
+		return nil
 	}
 	if supplied {
 		return nil

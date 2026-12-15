@@ -49,3 +49,10 @@ float64 datasets. Keep TUP's existing precision of seven rather than
 changing recorded digits and storage costs. Omit the setting for lossless
 writes. Applications call the Go library directly; unsupported encodings
 return errors rather than falling back to a native implementation.
+
+## 2026-12-15 — Fixed row sources (accepted)
+
+Supply [row sources](schema.md#row-sources) for packed or interleaved files.
+This avoids mapping the whole spool or copying every channel into memory.
+Existing keyed `Inputs` literals still work; use keyed fields in place of
+positional literals.
