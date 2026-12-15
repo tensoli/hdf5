@@ -2,9 +2,26 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestExtractProducers(t *testing.T) {
+	for _, name := range []string{"tis-mrm", "tis-profile", "tis-sir", "tup-boundary", "tup-graph", "tup-pda"} {
+		t.Run(name, func(t *testing.T) {
+			f := "../../testdata/" + name + ".hd5"
+			doc := run(t, 0, "schema", f, "--storage", "--defaults")
+			file := filepath.Join(t.TempDir(), "schema.yaml")
+			if err := os.WriteFile(file, []byte(doc), 0600); err != nil {
+				t.Fatal(err)
+			}
+			run(t, 0, "check", file)
+			run(t, 0, "validate", f, file)
+		})
+	}
+}
 
 func run(t *testing.T, want int, args ...string) string {
 	t.Helper()

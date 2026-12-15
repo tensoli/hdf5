@@ -18,3 +18,17 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
   Use slices for large data: a selection has a 64 MiB read budget and
   a one-million-element presentation limit.
 - `version`: report Go and build information.
+
+## Schemas
+
+`schema FILE [--defaults] [--storage] [--generalize]` emits a standalone
+[schema](schema.md) after checking it against the source. Native attribute
+names go under `attributes.properties`. Defaults capture simple scalars,
+not measurements. Storage includes supported chunks, fills and filters.
+Hard aliases and symbolic links cannot be represented and cause errors.
+Generalization uses independent wildcards; equal lengths do not imply a
+relationship. Bind axes explicitly with `--dimension 'N=/time:0,/data:0'`.
+
+`check SCHEMA` compiles a YAML or JSON document. `validate FILE SCHEMA`
+validates structure and scalar constraints, not array contents. Use `-`
+for a document on stdin.

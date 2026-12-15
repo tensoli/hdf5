@@ -78,6 +78,14 @@ func Run(args []string, out, stderr io.Writer) int {
 	r.Flags().StringVar(&a.slice, "slice", "", "zero-based start:stop:step per axis, separated by commas")
 	r.Flags().StringVar(&a.field, "field", "", "comma-separated compound fields")
 	r.Flags().StringVar(&a.format, "format", "", "yaml, json or csv")
+	var opts inspect.ExtractOptions
+	s := add("schema FILE", "Extract a reusable schema", 1, 1, func(args []string) error { return a.extract(args[0], opts) })
+	s.Flags().BoolVar(&opts.Storage, "storage", false, "include supported creation settings")
+	s.Flags().BoolVar(&opts.Defaults, "defaults", false, "include scalar defaults")
+	s.Flags().BoolVar(&opts.Generalize, "generalize", false, "replace independent extents with wildcards")
+	s.Flags().StringArrayVar(&opts.Dimensions, "dimension", nil, "bind NAME=/path:axis,/other:axis")
+	add("validate FILE SCHEMA", "Validate a file against a schema", 2, 2, a.validate)
+	add("check SCHEMA", "Compile a YAML or JSON schema", 1, 1, func(args []string) error { _, err := loadSchema(args[0]); return a.verdict(err) })
 	add("version", "Print build information", 0, 0, func([]string) error {
 		data := map[string]any{"version": "devel"}
 		if b, ok := debug.ReadBuildInfo(); ok {

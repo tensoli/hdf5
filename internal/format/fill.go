@@ -9,6 +9,9 @@ type fillValue struct {
 	disabled bool
 }
 
+// ExplicitFill exposes the read-only encoded fill for metadata inspection.
+func (m *Metadata) ExplicitFill(ds *Dataset) []byte { return m.fills[ds].value }
+
 func decodeFill(d *decoder, legacy bool) fillValue {
 	var f fillValue
 	if !legacy {
