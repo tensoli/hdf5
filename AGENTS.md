@@ -29,6 +29,9 @@ to prioritize work.
   same definitions for initialization, writing, reading and verification.
   Keep schema-free inspection possible. Distinguish validation constraints
   from the concrete choices needed to create a file.
+- Keep `internal/format` independent of `internal/schema`. Check changes
+  to the [validator](schema.md) against TOM's positive and negative cases.
+  Inspect arrays by metadata and read scalar values independently of previews.
 - Keep large reads bounded. Check file offsets, lengths, dimension products
   and allocation sizes before use. Test malformed and truncated input.
 - Review public Go interfaces, schema syntax and file-format changes with

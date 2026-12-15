@@ -1,0 +1,75 @@
+{
+  "additionalProperties": false,
+  "dimensions": {
+    "C": {
+      "minimum": 2
+    }
+  },
+  "kind": "group",
+  "minProperties": 1,
+  "patternProperties": {
+    "^[1-9][0-9]*$": {
+      "attributes": {
+        "properties": {
+          "mode": {
+            "const": "SIR",
+            "dtype": {
+              "length": "variable",
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "properties": {
+        "attributes": {
+          "dtype": "float64",
+          "shape": [
+            "C"
+          ]
+        },
+        "count": {
+          "const": 2566,
+          "dtype": "uint32",
+          "shape": []
+        },
+        "intensity": {
+          "attributes": {
+            "properties": {
+              "units": {
+                "const": "counts",
+                "dtype": {
+                  "charset": "ascii",
+                  "length": 8,
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "units"
+            ]
+          },
+          "dtype": "float32",
+          "shape": [
+            "N",
+            "C"
+          ],
+          "type": "array"
+        },
+        "time": {
+          "shape": [
+            "N+482"
+          ]
+        }
+      },
+      "required": [
+        "intensity",
+        "attributes",
+        "count"
+      ]
+    }
+  },
+  "type": "object"
+}

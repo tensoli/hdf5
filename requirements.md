@@ -85,8 +85,8 @@ instead of inferring the contract from its CLI preview.
   and MCP behavior. Test TOM's schema and preview fixtures as well as
   producer files; its fixtures include links, cycles and big-endian data.
 
-TOM uses `santhosh-tekuri/jsonschema/v6` v6.0.2. Review dependency placement
-before extraction. Neither a broad numeric constraint nor a pattern for
+The [schema engine](schema.md) reuses TOM's compiler and vocabulary.
+Neither a broad numeric constraint nor a pattern for
 numbered groups selects a concrete storage type or group count. Review
 creation parameters and storage settings separately from validation.
 

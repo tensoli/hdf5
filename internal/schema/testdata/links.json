@@ -1,0 +1,95 @@
+{
+  "additionalProperties": false,
+  "dimensions": {
+    "N": {
+      "const": 10
+    }
+  },
+  "patternProperties": {
+    "^[0-9]+$": {
+      "dimensions": {
+        "N": {
+          "minimum": 5
+        }
+      },
+      "properties": {
+        "a": {
+          "dtype": "float64",
+          "shape": [
+            "N"
+          ]
+        },
+        "b": {
+          "dtype": "float64",
+          "shape": [
+            "N"
+          ]
+        },
+        "offsets": {
+          "shape": [
+            "N+1"
+          ]
+        },
+        "t": {
+          "maxItems": 10,
+          "minItems": 5,
+          "shape": [
+            "N"
+          ]
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "t",
+        "offsets"
+      ]
+    }
+  },
+  "properties": {
+    "empty": {
+      "shape": [
+        0
+      ]
+    },
+    "nullspace": {
+      "shape": null
+    },
+    "records": {
+      "dtype": {
+        "fields": {
+          "bytes": {
+            "base": "uint8",
+            "type": "vlen"
+          },
+          "code": {
+            "base": "int16",
+            "members": {
+              "minus": -1,
+              "two": 2
+            },
+            "type": "enum"
+          },
+          "vector": {
+            "base": "float32",
+            "shape": [
+              3
+            ],
+            "type": "array"
+          }
+        },
+        "type": "compound"
+      },
+      "shape": [
+        "N"
+      ]
+    }
+  },
+  "required": [
+    "1",
+    "2",
+    "empty",
+    "nullspace",
+    "records"
+  ]
+}

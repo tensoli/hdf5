@@ -9,13 +9,14 @@ using shared schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** Phase 4 dataset reader implemented. The local Go module `hdf5`
+**Status:** Phase 5 schema validation implemented. The local Go module `hdf5`
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
 arrays. The [internal dataset reader](internal/format/read.go) supports
 full and strided reads, typed numbers, strings, variable-length bytes,
-compound field projection and bounded previews. Public API and application
+compound field projection and bounded previews. The [schema engine](schema.md)
+uses these readers for TOM-compatible validation. Public API and application
 integration are pending. See [reader limits](compatibility.md#dataset-reader).
 
 See the [application requirements](requirements.md), [compatibility
@@ -23,7 +24,8 @@ study](compatibility.md) and [decision log](DECISIONS.md) for scope.
 
 ## Development
 
-Use Go 1.27 or later. The module uses only the standard library.
+Use Go 1.27 or later. The binary reader uses only the standard library.
+Validation uses [TOM's two schema dependencies](DECISIONS.md#2026-12-15--reuse-toms-validation-dependencies-accepted).
 
 ```sh
 CGO_ENABLED=0 go test ./...
@@ -45,7 +47,7 @@ two copies with rewritten superblock versions and checksums. Use
 
 ## Shared schemas
 
-Start with TOM's existing JSON Schema Draft 2020-12 vocabulary for HDF5.
+The validator implements TOM's existing JSON Schema Draft 2020-12 vocabulary for HDF5.
 For each file format, the producer and TOM should use the same schema file.
 The producer supplies runtime dimensions and measurements. The library
 initializes the structure and checks writes. TOM checks the resulting file

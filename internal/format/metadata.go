@@ -99,6 +99,23 @@ func (r *reader) block(path string, addr, size uint64) decoder {
 	return d
 }
 
+// Check opens the superblock and root header without traversing children.
+// An unrestricted schema still requires an actual, readable root group.
+func Check(src Source) error {
+	r := reader{Source: src, remaining: 64 << 20, heaps: make(map[uint64]map[uint64][]byte)}
+	if err := r.superblock(); err != nil {
+		return err
+	}
+	root := &Object{Attributes: make(map[string]Attribute)}
+	if err := r.header("/", r.Root, root); err != nil {
+		return err
+	}
+	if root.Links == nil {
+		return &Error{"/", r.Base + r.Root, "root group", ErrInvalid}
+	}
+	return nil
+}
+
 // Inspect reads metadata only. Limit on src is per block; budget caps the
 // combined bytes read including user-block probes and repeated prefixes.
 func Inspect(src Source, budget uint64) (*Metadata, error) {

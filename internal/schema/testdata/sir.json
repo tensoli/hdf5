@@ -1,0 +1,108 @@
+{
+  "attributes": {
+    "properties": {
+      "duration_s": {
+        "dtype": "float64",
+        "minimum": 0,
+        "shape": []
+      },
+      "run_uuid": {
+        "format": "uuid",
+        "shape": [],
+        "type": "string"
+      }
+    },
+    "required": [
+      "run_uuid"
+    ]
+  },
+  "properties": {
+    "ms": {
+      "kind": "group",
+      "properties": {
+        "function": {
+          "additionalProperties": false,
+          "kind": "group",
+          "minProperties": 1,
+          "patternProperties": {
+            "^[1-9][0-9]*$": {
+              "kind": "group",
+              "properties": {
+                "channels": {
+                  "dimensions": {
+                    "C": {
+                      "minimum": 1
+                    },
+                    "N": {
+                      "minimum": 1
+                    }
+                  },
+                  "kind": "group",
+                  "properties": {
+                    "definition": {
+                      "dtype": {
+                        "fields": {
+                          "first_mz": "float64",
+                          "ordinal": "uint32",
+                          "product_mz": "float64"
+                        },
+                        "type": "compound"
+                      },
+                      "shape": [
+                        "C"
+                      ]
+                    },
+                    "intensity": {
+                      "dtype": "float32",
+                      "shape": [
+                        "N",
+                        "C"
+                      ]
+                    },
+                    "raw_index": {
+                      "dtype": "uint64",
+                      "shape": [
+                        "N"
+                      ]
+                    },
+                    "retention_time_s": {
+                      "dtype": "float64",
+                      "shape": [
+                        "N"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "definition",
+                    "intensity",
+                    "raw_index",
+                    "retention_time_s"
+                  ]
+                }
+              },
+              "required": [
+                "channels"
+              ]
+            }
+          }
+        },
+        "raw": {
+          "dtype": {
+            "base": "uint8",
+            "type": "vlen"
+          },
+          "shape": [
+            "R"
+          ]
+        }
+      },
+      "required": [
+        "function",
+        "raw"
+      ]
+    }
+  },
+  "required": [
+    "ms"
+  ]
+}

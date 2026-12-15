@@ -17,3 +17,12 @@ share schema files. Extract the reusable validation logic, keeping TOM's
 type revisions and diagnostics at the application boundary. Validation
 does not uniquely specify file creation; review any additions separately.
 See [requirements](requirements.md#tom).
+
+## 2026-12-15 — Reuse TOM's validation dependencies (accepted)
+
+Use `github.com/santhosh-tekuri/jsonschema/v6` v6.0.2 for Draft 2020-12
+and `golang.org/x/text` v0.14.0 for its diagnostic interface. Keeping
+compilation only in TOM would prevent independent validation by producers.
+Isolate both imports in `internal/schema`. Accept already parsed documents
+so the library does not depend on a YAML parser. The binary reader remains
+standard-library-only.
