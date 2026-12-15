@@ -15,12 +15,18 @@ import (
 // Keep the producer and its conventions entirely in the reference tests.
 func netCDFFile(t *testing.T, name string) string {
 	t.Helper()
+	kind := "nc4"
+	if name == "classic" {
+		kind = "nc7"
+	}
+	return netCDFModelFile(t, name, kind)
+}
+
+func netCDFModelFile(t *testing.T, name, kind string) string {
+	t.Helper()
 	dir := t.TempDir()
 	cdl := filepath.Join("..", "..", "testdata", "netcdf", name+".cdl")
-	kind := "nc4"
 	switch name {
-	case "classic":
-		kind = "nc7"
 	case "dense", "large", "links":
 		var b strings.Builder
 		b.WriteString("netcdf metadata {\nvariables:\nint value ;\n")

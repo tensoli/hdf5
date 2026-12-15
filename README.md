@@ -22,6 +22,8 @@ full and strided reads, typed numbers, strings, variable-length sequences,
 compound field projection and bounded previews. The [schema engine](schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
 creates files from explicit object trees or [schema settings](schema.md#creation).
+It switches links and attributes independently to dense storage on the
+ninth entry or when an entry exceeds the compact message size limit.
 Chunked `float64` data supports decimal scale-offset (0–15 places)
 before shuffle and deflate.
 The [recorder](schema.md#recording) checks coordinated append batches and

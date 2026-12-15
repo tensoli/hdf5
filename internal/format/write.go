@@ -49,7 +49,6 @@ func (e *encoder) message(id byte, p []byte) error {
 
 type writer struct {
 	root      *Node
-	pending   []pendingHeader
 	addresses map[*Node]uint64
 	deflater  *zlib.Writer
 	level     int
@@ -89,9 +88,6 @@ func Write(dst io.WriterAt, root *Node) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := w.resolveLinks(); err != nil {
-		return 0, err
-	}
 	return w.finish(addr)
 }
 
@@ -123,7 +119,6 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		return addr, nil
 	}
 	var msgs encoder
-	var refs []hardRef
 	if node.aliases != 0 {
 		count := encoder{0}
 		count.u32(uint64(node.aliases) + 1)
@@ -132,12 +127,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		}
 	}
 	if node.Data == nil {
-		info := encoder{0, 0}
-		info.u64(Undefined)
-		info.u64(Undefined)
-		if err := msgs.message(2, info); err != nil {
-			return 0, err
-		}
+		links := make([]heapObject, 0, len(node.Children)+len(node.links))
 		for _, name := range slices.Sorted(maps.Keys(node.Children)) {
 			if !validName(name) {
 				return 0, fmt.Errorf("%s: invalid link name %q", path, name)
@@ -150,18 +140,22 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			link.u16(uint64(len(name)))
 			link = append(link, name...)
 			link.u64(child)
-			if err := msgs.message(6, link); err != nil {
-				return 0, err
-			}
+			links = append(links, heapObject{name: name, body: link})
 		}
 		for _, name := range slices.Sorted(maps.Keys(node.links)) {
 			link := node.links[name]
-			if err := msgs.message(6, link.body); err != nil {
-				return 0, err
-			}
 			if link.target != nil {
-				refs = append(refs, hardRef{len(msgs) - 8, link.target})
+				addr, ok := w.addresses[link.target]
+				if !ok {
+					return 0, ErrInvalid
+				}
+				link.body = slices.Clone(link.body)
+				binary.LittleEndian.PutUint64(link.body[len(link.body)-8:], addr)
 			}
+			links = append(links, heapObject{name: name, body: link.body})
+		}
+		if err := w.collection(&msgs, links, false); err != nil {
+			return 0, fmt.Errorf("%s: links: %w", path, err)
 		}
 	} else {
 		if len(node.Children) != 0 {
@@ -172,17 +166,16 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		}
 	}
 	if len(node.Attrs) > 0 {
-		// Modern readers use this message to discover compact attributes.
-		info := encoder{0, 0}
-		info.u64(Undefined)
-		info.u64(Undefined)
-		if err := msgs.message(21, info); err != nil {
-			return 0, err
+		attrs := make([]heapObject, 0, len(node.Attrs))
+		for _, name := range slices.Sorted(maps.Keys(node.Attrs)) {
+			body, err := w.attr(name, node.Attrs[name])
+			if err != nil {
+				return 0, fmt.Errorf("%s/@%s: %w", strings.TrimSuffix(path, "/"), name, err)
+			}
+			attrs = append(attrs, heapObject{name: name, body: body})
 		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(node.Attrs)) {
-		if err := w.attr(&msgs, name, node.Attrs[name]); err != nil {
-			return 0, fmt.Errorf("%s/@%s: %w", strings.TrimSuffix(path, "/"), name, err)
+		if err := w.collection(&msgs, attrs, true); err != nil {
+			return 0, fmt.Errorf("%s: attributes: %w", path, err)
 		}
 	}
 	if len(msgs) > math.MaxUint32 {
@@ -204,20 +197,10 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			return 0, err
 		}
 		header = encoder("OCHK")
-	} else if node.aliases != 0 {
-		w.addresses[node] = w.end
 	}
 	addr := w.end
 	if reserved {
 		addr = target
-	}
-	if len(refs) > 0 {
-		w.pending = append(w.pending, pendingHeader{w.end, header, msgs, refs})
-		w.end += uint64(len(header) + len(msgs) + 4)
-		if w.end > math.MaxInt64 {
-			return 0, ErrLimit
-		}
-		return addr, nil
 	}
 	header = append(header, msgs...)
 	_, err := w.emit(header.seal())
@@ -501,24 +484,24 @@ func (w *writer) packChecked(v *Values) ([]byte, error) {
 	return refs, nil
 }
 
-func (w *writer) attr(msgs *encoder, name string, v *Values) error {
+func (w *writer) attr(name string, v *Values) (encoder, error) {
 	if !validName(name) || v == nil {
-		return ErrInvalid
+		return nil, ErrInvalid
 	}
 	t, err := encodeType(v.Type, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s, err := encodeSpace(v.Shape, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	data, err := w.pack(v)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if len(t)+len(data)+len(s)+len(name)+10 > math.MaxUint16 {
-		return ErrLimit
+	if len(t) > math.MaxUint16 || len(s) > math.MaxUint16 {
+		return nil, ErrLimit
 	}
 	a := encoder{3, 0}
 	a.u16(uint64(len(name) + 1))
@@ -529,5 +512,5 @@ func (w *writer) attr(msgs *encoder, name string, v *Values) error {
 	a = append(a, 0)
 	a = append(a, t...)
 	a = append(a, s...)
-	return msgs.message(12, append(a, data...))
+	return append(a, data...), nil
 }

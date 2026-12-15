@@ -128,3 +128,117 @@ func TestHeapSizes(t *testing.T) {
 		}
 	}
 }
+
+func denseNumber(n int) *Values {
+	return &Values{Type: Datatype{Class: "int", Size: 4}, Raw: binary.LittleEndian.AppendUint32(nil, uint32(n))}
+}
+
+func TestWriteDense(t *testing.T) {
+	for _, n := range []int{8, 9, 257, 1500} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			root := &Node{Children: map[string]*Node{}, Attrs: map[string]*Values{}}
+			for i := range n {
+				root.Children[fmt.Sprintf("x%d", i)] = &Node{Data: denseNumber(i)}
+				root.Attrs[fmt.Sprintf("a%d", i)] = denseNumber(i)
+			}
+			file := writeTestFile(t, root)
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := bytes.Count(data, []byte("FRHP\x00"))
+			if n <= 8 && count != 0 || n > 8 && count != 2 {
+				t.Fatal("heap count", count)
+			}
+			src := sourceFile(t, file)
+			m := inspectFile(t, file)
+			for i := range n {
+				p := fmt.Sprintf("/x%d", i)
+				attr := m.Objects[m.Root].Attributes[fmt.Sprintf("a%d", i)]
+				v, err := m.Read(src, p, nil, 1<<20)
+				if err != nil || !bytes.Equal(v.Raw, denseNumber(i).Raw) || !bytes.Equal(v.Raw, attr.Raw) {
+					t.Fatal(i, v, attr, err)
+				}
+			}
+			t.Run("independent", func(t *testing.T) {
+				out := referenceTool(t, "h5dump", "-a", fmt.Sprintf("/a%d", n-1), "-d", fmt.Sprintf("/x%d", n-1), file)
+				if bytes.Count(out, []byte(fmt.Sprintf("(0): %d", n-1))) != 2 {
+					t.Fatalf("%.1000s", out)
+				}
+				out = referenceTool(t, "h5dump", "-H", file)
+				if bytes.Count(out, []byte("ATTRIBUTE \"")) != n || bytes.Count(out, []byte("DATASET \"")) != n {
+					t.Fatal("incomplete enumeration")
+				}
+			})
+		})
+	}
+}
+
+func TestRewriteDenseAttributes(t *testing.T) {
+	for kind, model := range map[string]string{"nc4": "netCDF-4", "nc7": "netCDF-4 classic model"} {
+		for _, name := range []string{"large", "dense"} {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				file := netCDFModelFile(t, name, kind)
+				m := inspectFile(t, file)
+				copyAttrs := func(path string) map[string]*Values {
+					attrs := map[string]*Values{}
+					for k, a := range at(t, m, path).Attributes {
+						attrs[k] = &Values{Type: a.Type, Raw: a.Raw, Shape: a.Space.Shape}
+					}
+					return attrs
+				}
+				root := &Node{Attrs: copyAttrs("/"), Children: map[string]*Node{
+					"value": {Attrs: copyAttrs("/value"), Data: denseNumber(42)},
+				}}
+				out := writeTestFile(t, root)
+				referenceTool(t, "h5diff", "-c", file, out)
+				if got := strings.TrimSpace(string(referenceTool(t, "ncdump", "-k", out))); got != model {
+					t.Fatalf("model %q, want %q", got, model)
+				}
+				dump := referenceTool(t, "ncdump", out)
+				if !bytes.Contains(dump, []byte("value = 42")) {
+					t.Fatal("missing variable")
+				}
+				if name == "large" && !bytes.Contains(dump, bytes.Repeat([]byte("x"), 70000)) {
+					t.Fatal("missing text")
+				}
+				if name == "dense" {
+					for i := range 256 {
+						if !bytes.Contains(dump, []byte(fmt.Sprintf("value:a%d = %d ;", i, i))) {
+							t.Fatal(i)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestDenseLinks(t *testing.T) {
+	root := &Node{Children: map[string]*Node{"z": {Data: denseNumber(17)}}}
+	links := map[string]LinkTarget{
+		"/root": {Hard: "/"}, "/alias": {Hard: "/z"}, "/soft": {Soft: "z"},
+		"/external": {ExternalFile: "not-opened.h5", ExternalPath: "/x"},
+	}
+	for i := range 12 {
+		links[fmt.Sprintf("/a%d", i)] = LinkTarget{Hard: "/z"}
+	}
+	if err := root.AddLinks(links); err != nil {
+		t.Fatal(err)
+	}
+	file := writeTestFile(t, root)
+	m := inspectFile(t, file)
+	z := at(t, m, "/z")
+	for _, p := range []string{"/root/alias", "/soft", "/a9"} {
+		if got, err := m.Lookup(p); err != nil || got != z {
+			t.Fatal(p, err)
+		}
+	}
+	if _, err := m.Lookup("/external"); !errors.Is(err, ErrUnsupported) {
+		t.Fatal(err)
+	}
+	dump := referenceTool(t, "h5dump", "-d", "/alias", file)
+	if !bytes.Contains(dump, []byte("(0): 17")) {
+		t.Fatal(string(dump))
+	}
+}

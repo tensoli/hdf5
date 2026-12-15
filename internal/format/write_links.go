@@ -1,7 +1,6 @@
 package format
 
 import (
-	"encoding/binary"
 	"fmt"
 	"io"
 	"math"
@@ -76,43 +75,13 @@ func (root *Node) AddLinks(links map[string]LinkTarget) error {
 			body.u16(uint64(len(value)))
 			body = append(body, value...)
 		}
-		if len(body) > math.MaxUint16 {
+		if len(value) > math.MaxUint16 {
 			return ErrLimit
 		}
 		if parent.links == nil {
 			parent.links = make(map[string]plannedLink)
 		}
 		parent.links[name] = plannedLink{body, target}
-	}
-	return nil
-}
-
-type hardRef struct {
-	offset int
-	target *Node
-}
-
-type pendingHeader struct {
-	address          uint64
-	header, messages encoder
-	refs             []hardRef
-}
-
-// A hard link can point to an ancestor or a later sibling. Reserve only
-// affected headers and seal them once all target addresses are known.
-func (w *writer) resolveLinks() error {
-	for _, p := range w.pending {
-		for _, ref := range p.refs {
-			addr, ok := w.addresses[ref.target]
-			if !ok {
-				return ErrInvalid
-			}
-			binary.LittleEndian.PutUint64(p.messages[ref.offset:], addr)
-		}
-		b := append(p.header, p.messages...).seal()
-		if err := w.writeAt(b, p.address); err != nil {
-			return err
-		}
 	}
 	return nil
 }

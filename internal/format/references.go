@@ -140,6 +140,18 @@ func (root *Node) referenceTarget(p string) *Node {
 // messages follow in one checksummed continuation at their usual location.
 const referenceHeaderSize = 10 + 4 + 16 + 4
 
+func (w *writer) reserveTarget(target *Node) error {
+	if _, ok := w.addresses[target]; ok {
+		return nil
+	}
+	if w.end > math.MaxInt64-referenceHeaderSize {
+		return ErrLimit
+	}
+	w.addresses[target] = w.end
+	w.end += referenceHeaderSize
+	return nil
+}
+
 func (w *writer) reserveValues(v *Values, depth int) error {
 	if depth > 32 {
 		return ErrLimit
@@ -152,12 +164,8 @@ func (w *writer) reserveValues(v *Values, depth int) error {
 		if target == nil {
 			return fmt.Errorf("object reference %q: %w", p, ErrInvalid)
 		}
-		if _, ok := w.addresses[target]; !ok {
-			if w.end > math.MaxInt64-referenceHeaderSize {
-				return ErrLimit
-			}
-			w.addresses[target] = w.end
-			w.end += referenceHeaderSize
+		if err := w.reserveTarget(target); err != nil {
+			return err
 		}
 	}
 	for i := range v.Sequences {
@@ -171,6 +179,11 @@ func (w *writer) reserveValues(v *Values, depth int) error {
 func (w *writer) reserveReferences(n *Node, p string, depth int) error {
 	if n == nil || depth > 128 || len(p) > 65536 {
 		return ErrInvalid
+	}
+	if n.aliases != 0 {
+		if err := w.reserveTarget(n); err != nil {
+			return err
+		}
 	}
 	if n.Data != nil {
 		if err := w.reserveValues(n.Data, 0); err != nil {

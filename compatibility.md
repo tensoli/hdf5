@@ -84,8 +84,8 @@ unselected chunk.
 
 ## File writer
 
-The writer emits standard v3 superblocks, v2 object headers, compact
-hard, soft and external links, compact attributes, little- or big-endian
+The writer emits standard v3 superblocks, v2 object headers, compact or
+dense hard, soft and external links and attributes, little- or big-endian
 numerical data, packed compounds, enums, arrays, fixed and variable strings
 and typed variable-length sequences. Variable-length compound fields require
 zero-initialized records. It supports
@@ -94,6 +94,11 @@ for float64, shuffle and deflate. Fixed arrays use one checksummed block
 with up to 1,048,576 chunks and new extensible arrays are limited to 65,476
 chunks. The per-chunk limit is 64 MiB. Sparse writes and arbitrary edits
 of existing archives are outside this profile.
+
+Links and attributes switch independently to dense storage above eight
+entries or when an encoded message exceeds 65,535 bytes. Dense entries
+above 4 KiB use a separate huge-object index. The writer bulk-loads name
+indexes and allocates up to two equal-size rows of direct heap blocks.
 
 All six originals were read and recreated through explicit Go object trees
 and compared with `h5diff`. PDA data was rewritten losslessly from decoded
