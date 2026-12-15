@@ -60,8 +60,8 @@ the ordinary HDF5 reader; there is no NetCDF runtime dependency.
 
 ## Command line
 
-Build `CGO_ENABLED=0 go build ./cmd/hdf5` or install with
-`CGO_ENABLED=0 go install ./cmd/hdf5`. See the [CLI reference](docs/cli.md).
+Build with `go build ./cmd/hdf5` or install with `go install ./cmd/hdf5`.
+See the [CLI reference](docs/cli.md).
 The executable needs no external HDF5 tools. Cobra and YAML are CLI-only.
 
 ```sh
@@ -143,13 +143,13 @@ Use Go 1.27 or later. The binary reader uses only the standard library.
 Validation uses [TOM's two schema dependencies](DECISIONS.md#2026-12-15--reuse-toms-validation-dependencies-accepted).
 
 ```sh
-CGO_ENABLED=0 go test ./...
+go test ./...
 go vet ./...
 go test ./internal/format -fuzz FuzzFields -fuzztime 10s
 go test ./internal/format -fuzz FuzzInspect -fuzztime 10s
 go test ./internal/format -fuzz FuzzScaleOffset -fuzztime 10s
 go test ./internal/format -bench . -benchmem
-CGO_ENABLED=0 go test ./tests -run '^$' -bench . -benchmem
+go test ./tests -run '^$' -bench . -benchmem
 ```
 
 Tests inspect all six [producer fixtures](testdata/README.md). With

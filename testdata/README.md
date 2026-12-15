@@ -117,7 +117,7 @@ Build the producer with `h5cc` and pass a fresh output filename.
 
 ## NetCDF-4
 
-Run `CGO_ENABLED=0 go test -count=1 -v ./internal/format -run TestNetCDFReference`
+Run `go test -count=1 -v ./internal/format -run TestNetCDFReference`
 with `ncgen`, `ncdump` and `h5dump` on `PATH`. See the
 [baseline and gaps](../docs/compatibility.md#netcdf-4). The test generates fresh
 originals without repacking. All ten input cases run when tools are available.

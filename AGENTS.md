@@ -56,8 +56,8 @@ to prioritize work.
 - Commit each completed phase after verification, including its tests and
   documentation. Continue to the next phase unless a review decision is
   required. Keep unrelated work out of phase commits.
-- Format changed Go files with `gofmt` and run `go test ./...` from the
-  module root with `CGO_ENABLED=0`. Run `go vet ./...`. See the
+- Format changed Go files with `gofmt` and run `go test ./...` and
+  `go vet ./...` from the module root. See the
   [development commands](README.md#development) for fuzzing and benchmarks.
   Add focused tests for new encodings and data operations.
 - Use original files created by **both TIS and TUP** for reader checks.

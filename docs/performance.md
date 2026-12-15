@@ -7,7 +7,7 @@ processors, library `824cf71` (runtime code `b9878bb`). Median of three
 runs of the [public API benchmarks](../tests/performance_test.go):
 
 ```sh
-CGO_ENABLED=0 go test ./tests -run '^$' -bench . -benchmem -benchtime 500ms -count 3
+go test ./tests -run '^$' -bench . -benchmem -benchtime 500ms -count 3
 ```
 
 The matrix contains 1,024 identical rows of 512 float64 values,
