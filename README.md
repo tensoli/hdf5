@@ -9,12 +9,14 @@ using shared schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** Phase 3 metadata reader implemented. The local Go module `hdf5`
+**Status:** Phase 4 dataset reader implemented. The local Go module `hdf5`
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
-arrays. Dataset reads, the public Go API and application integrations are
-pending. See [reader limits](compatibility.md#metadata-reader).
+arrays. The [internal dataset reader](internal/format/read.go) supports
+full and strided reads, typed numbers, strings, variable-length bytes,
+compound field projection and bounded previews. Public API and application
+integration are pending. See [reader limits](compatibility.md#dataset-reader).
 
 See the [application requirements](requirements.md), [compatibility
 study](compatibility.md) and [decision log](DECISIONS.md) for scope.
@@ -28,13 +30,16 @@ CGO_ENABLED=0 go test ./...
 go vet ./...
 go test ./internal/format -fuzz FuzzFields -fuzztime 10s
 go test ./internal/format -fuzz FuzzInspect -fuzztime 10s
+go test ./internal/format -fuzz FuzzScaleOffset -fuzztime 10s
 go test ./internal/format -bench . -benchmem
 ```
 
 Tests inspect all six [producer fixtures](testdata/README.md). With
 `h5dump` and `h5repack` on `PATH`, they compare the original and repacked
 hierarchies with the reference XML, including attribute names and types,
-dataset dimensions, maximum extents and chunk shapes. `h5diff` checks
+dataset dimensions, maximum extents and chunk shapes. They also compare
+all 127 datasets and their repacked counterparts with `h5dump` binary
+output, concatenating variable-length elements for comparison. `h5diff` checks
 two copies with rewritten superblock versions and checksums. Use
 `go test -v ./...` to see skipped reference checks.
 

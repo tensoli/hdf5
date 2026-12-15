@@ -16,14 +16,38 @@ soft-link resolution for TOM validation is pending.
 The six original fixtures contain 178 distinct objects. Their hierarchies
 and corresponding converted copies have been checked against `h5dump`.
 The reader retains numeric attribute bytes and resolves fixed and
-variable-length string attributes. It describes dataset indexes and
-filters; it does not yet fetch or decompress dataset chunks.
+variable-length string attributes. Inspection does not fetch dataset chunks.
 
 Dense link storage is limited to a single direct fractal heap block with
 32-bit offsets, seven-byte heap IDs and a leaf-only v2 name index. Dense
 attributes, indirect heaps, shared messages, legacy object headers and
 virtual dataset layouts are unsupported. Per-block and aggregate byte
 limits, graph depth and continuation counts bound traversal.
+
+## Dataset reader
+
+The internal reader selects row-major rectangles by start, count and
+optional stride on each axis. Local soft links resolve relative to their
+group or the root, with a hop limit. External targets are rejected.
+Callers bound the result, individual blocks and cumulative file reads.
+Preview skips payload reads for oversized arrays and complex types.
+
+- Storage: compact, contiguous, v1 chunk B-trees, single and implicit
+  chunks, unpaged fixed arrays and default extensible arrays through the
+  six direct data blocks. Indirect extensible arrays, v2 chunk B-trees,
+  paged arrays and missing chunks requiring fill synthesis are unsupported.
+- Filters: per-chunk masks, deflate, shuffle, Fletcher32 and TUP's
+  decimal scale-offset encoding for little-endian float64. Other
+  scale-offset modes and unknown active filters are rejected.
+- Values: exact-width signed and unsigned integers, float32/64, strings,
+  variable-length byte sequences and fixed-size compound projections.
+  The reader retains packed bytes for other fixed-size elements.
+
+All six originals and six test conversions matched the reference payloads.
+The converted SIR compound uses datatype message v5 with the same packed
+field encoding as v3. Boundary tests include the last partial PDA chunk,
+strided traces, method bytes crossing chunks and a deliberately corrupted
+unselected chunk.
 
 ## Application requirements
 

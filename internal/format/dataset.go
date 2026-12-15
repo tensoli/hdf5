@@ -95,7 +95,9 @@ func (d *decoder) datatype(depth int) Datatype {
 	}
 	code, flags, size := d.uint(1), d.uint(3), d.uint(4)
 	v := code >> 4
-	if v < 1 || v > 4 {
+	// HDF5 2.3 also emits v5 for repacked compound records. The
+	// producer fields retain the v3 packed name/offset representation.
+	if v < 1 || (v > 4 && !(v == 5 && code&15 == 6)) {
 		d.fail("datatype version", ErrUnsupported)
 	}
 	if size == 0 {

@@ -95,7 +95,7 @@ func (r *reader) block(path string, addr, size uint64) decoder {
 		return d
 	}
 	r.remaining -= size
-	d.Data, d.err = r.Read(path, d.Offset, size)
+	d.Data, d.err = r.Source.Read(path, d.Offset, size)
 	return d
 }
 

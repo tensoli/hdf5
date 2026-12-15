@@ -68,21 +68,29 @@ func (r *reader) attribute(d *decoder, o *Object) {
 					}
 				}
 			}
-			switch a.Type.Padding {
-			case 0:
-				value, _, _ = bytes.Cut(value, []byte{0})
-			case 1:
-				value = bytes.TrimRight(value, "\x00")
-			case 2:
-				value = bytes.TrimRight(value, " ")
-			default:
-				d.fail("string padding", ErrUnsupported)
+			text, err := a.Type.text(value)
+			if err != nil {
+				d.fail("string padding", err)
 				return
 			}
-			a.Strings = append(a.Strings, string(value))
+			a.Strings = append(a.Strings, text)
 		}
 	}
 	o.Attributes[name] = a
+}
+
+func (t Datatype) text(value []byte) (string, error) {
+	switch t.Padding {
+	case 0:
+		value, _, _ = bytes.Cut(value, []byte{0})
+	case 1:
+		value = bytes.TrimRight(value, "\x00")
+	case 2:
+		value = bytes.TrimRight(value, " ")
+	default:
+		return "", ErrUnsupported
+	}
+	return string(value), nil
 }
 
 func (r *reader) heapValue(d *decoder, addr, id, n uint64) []byte {

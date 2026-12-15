@@ -15,6 +15,9 @@ to prioritize work.
 - Keep on-disk addresses relative to the superblock base. Preserve the
   hard-link graph by address. Separate metadata traversal from dataset
   payload reads and never dereference external links during inspection.
+- Decode filters in reverse order with each chunk's mask. Keep partial
+  reads independent of unrelated chunks. Compare decoded payloads against
+  `h5dump`, preserving integer widths and floating-point bit patterns.
 - Inventory actual producer files and consumer requirements before fixing
   the supported format profile. Identify unsupported encodings explicitly
   in errors; never silently omit unsupported data during validation.
