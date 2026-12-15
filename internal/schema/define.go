@@ -81,7 +81,13 @@ func plannedObject(n *format.Node, depth int) (*object, error) {
 	o := &object{kind: "group", value: map[string]any{}}
 	if n.Data != nil {
 		var err error
-		o, err = plannedValue("dataset", n.Data, n.Null)
+		if n.FillOnly {
+			if err = format.CheckType(n.Data.Type); err == nil {
+				o = valueObject("dataset", n.Data.Type, format.Dataspace{Shape: slices.Clone(n.Data.Shape)})
+			}
+		} else {
+			o, err = plannedValue("dataset", n.Data, n.Null)
+		}
 		if err != nil {
 			return nil, err
 		}

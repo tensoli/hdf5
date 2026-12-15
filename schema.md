@@ -98,6 +98,25 @@ types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
 
+## Sparse storage
+
+```yaml
+dtype: int32
+shape: [3000, 4000]
+storage: {chunks: [100, 4000], fill: -42}
+```
+
+With no initial data, this dataset reads as 12 million copies of `-42`.
+Creation stores the shape and fill metadata without allocating a 48 MB
+array or writing its payload. This works for contiguous datasets too.
+Omitting `fill` uses the HDF5 default of zero bytes per element.
+A different `default` initializes stored values and takes precedence.
+
+For supplied data and recording batches, the writer compares each chunk
+with the packed fill element before filtering. Only exact byte matches
+are omitted. Selected fill bytes count against the read budget. A read
+that needs undefined or disabled fill returns `ErrUnsupported`.
+
 ## Creation order
 
 Supply complete lists of local names keyed by absolute object path:

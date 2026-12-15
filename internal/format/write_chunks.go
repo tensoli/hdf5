@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"slices"
 )
 
 func (w *writer) dataset(msgs *messages, node *Node) error {
@@ -52,7 +53,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 	}
 	var data []byte
 	stream := w.streams[node]
-	if stream == nil && node.Rows == nil && !node.Null {
+	if stream == nil && node.Rows == nil && !node.Null && !node.FillOnly {
 		data, err = w.pack(v)
 		if err != nil {
 			return err
@@ -64,7 +65,13 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		}
 		addr := uint64(Undefined)
 		length := uint64(len(data))
-		if node.Rows != nil {
+		if node.FillOnly {
+			n, err := ByteSize(v.Type.Size, v.Shape, math.MaxInt)
+			if err != nil {
+				return err
+			}
+			length = uint64(n)
+		} else if node.Rows != nil {
 			addr = w.end
 			err = node.Rows.copyRows(node, 0, func(b []byte) error { _, e := w.emit(b); return e })
 			if err != nil {
@@ -74,7 +81,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 			if length == 0 {
 				addr = Undefined
 			}
-		} else if len(data) > 0 {
+		} else if len(data) > 0 && !allFill(data, node.Fill) {
 			addr, err = w.emit(data)
 			if err != nil {
 				return err
@@ -150,11 +157,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		if n < size {
 			padded := make([]byte, size)
 			copy(padded, p)
-			if node.Fill != nil {
-				for i := n; i < size; i += len(node.Fill) {
-					copy(padded[i:], node.Fill)
-				}
-			}
+			repeatFill(padded[n:], node.Fill)
 			p = padded
 		}
 		if err := w.storeChunk(node, &index, p); err != nil {
@@ -169,6 +172,13 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 }
 
 func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
+	if len(index.entries) >= 1<<20 || index.unlimited && len(index.entries) >= maxDirectChunks {
+		return ErrLimit
+	}
+	if allFill(p, node.Fill) {
+		index.entries = append(index.entries, chunkRef{addr: Undefined})
+		return nil
+	}
 	if d := node.ScaleOffset; d != nil {
 		var err error
 		p, err = packDecimal(p, *d)
@@ -316,23 +326,28 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 	layout.u32(node.Data.Type.Size)
 	addr := uint64(Undefined)
 	var err error
+	allocated := slices.ContainsFunc(idx.entries, func(ref chunkRef) bool { return ref.addr != Undefined })
 	switch {
 	case idx.unlimited:
 		layout = append(layout, 4, 32, 4, 32, 64, 11)
-		if len(idx.entries) > 0 {
+		if allocated {
 			addr, err = w.extensibleIndex(idx)
 		}
-	case len(idx.entries) == 1:
+	case slices.Equal(node.Data.Shape, node.Chunks):
 		layout = append(layout, 1)
-		addr = idx.entries[0].addr
-		if idx.filtered {
+		if allocated {
+			addr = idx.entries[0].addr
+		}
+		if idx.filtered && allocated {
 			layout[2] = 2
 			layout.u64(idx.entries[0].size)
 			layout.u32(idx.entries[0].mask)
 		}
 	default:
 		layout = append(layout, 3, idx.pageBits())
-		addr, err = w.fixedIndex(idx)
+		if allocated {
+			addr, err = w.fixedIndex(idx)
+		}
 	}
 	layout.u64(addr)
 	return layout, err
@@ -340,6 +355,9 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 
 // Keep the fixed index in one checksummed block, including long TUP runs.
 func (idx chunkIndex) pageBits() byte {
+	if len(idx.entries) == 0 {
+		return 10
+	}
 	return byte(max(10, bits.Len(uint(len(idx.entries)-1))))
 }
 

@@ -14,13 +14,13 @@ import (
 	"github.com/tensoli/hdf5"
 )
 
-func scaleSource(t *testing.T, doc map[string]any, in hdf5.Inputs) (string, hdf5.Source) {
+func createdSource(t *testing.T, doc map[string]any, in hdf5.Inputs) (string, hdf5.Source) {
 	t.Helper()
 	s, err := hdf5.Compile(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Create(filepath.Join(t.TempDir(), "scales.h5"))
+	f, err := os.Create(filepath.Join(t.TempDir(), "created.h5"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestDimensionScales(t *testing.T) {
 	if err := json.Unmarshal([]byte(definition), &doc); err != nil {
 		t.Fatal(err)
 	}
-	file, src := scaleSource(t, doc, hdf5.Inputs{Links: map[string]hdf5.LinkTarget{"/alias": {Hard: "/x"}}})
+	file, src := createdSource(t, doc, hdf5.Inputs{Links: map[string]hdf5.LinkTarget{"/alias": {Hard: "/x"}}})
 	r, err := hdf5.Inspect(src, 1<<20)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestNetCDFScaleOutput(t *testing.T) {
 				}
 				return v
 			}
-			file, _ := scaleSource(t, doc, hdf5.Inputs{
+			file, _ := createdSource(t, doc, hdf5.Inputs{
 				LinkOrder:      map[string][]string{"/": {"time", "x", "signal"}},
 				AttributeOrder: map[string][]string{"/time": {"NAME", "CLASS", "REFERENCE_LIST"}},
 				Values: map[string]*hdf5.Values{

@@ -15,6 +15,7 @@ type Metadata struct {
 	Version         byte
 	Objects         map[uint64]*Object
 	paths           map[uint64]string // first hard-link path in sorted traversal
+	fills           map[*Dataset]fillValue
 }
 
 type Object struct {
@@ -247,6 +248,7 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 	seen := map[uint64]bool{addr: true}
 	msgHeader := 4
 	var links, attrs creationOrder
+	var fill fillValue
 	if flags&4 != 0 {
 		msgHeader = 6
 		attrs.tracked = true
@@ -275,7 +277,7 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 				m.fail("shared object message", ErrUnsupported)
 			}
 			switch id {
-			case 1, 2, 3, 8, 11, 17, 21:
+			case 1, 2, 3, 4, 5, 8, 11, 17, 21:
 				if seenMsg[id] {
 					m.fail("duplicate message", ErrInvalid)
 				}
@@ -285,7 +287,12 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 				return m.err
 			}
 			switch id {
-			case 0, 4, 5, 10, 13, 14, 18, 22: // padding, fill, group properties, comments, times, reference count
+			case 0, 10, 13, 14, 18, 22: // padding, group properties, comments, times, reference count
+			case 4, 5:
+				f := decodeFill(&m, id == 4)
+				if id == 5 || !seenMsg[5] {
+					fill = f
+				}
 			case 1, 3, 8, 11:
 				if o.Dataset == nil {
 					o.Dataset = new(Dataset)
@@ -343,6 +350,15 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 		}
 		if err := ds.validate(); err != nil {
 			return &Error{path, r.Base + addr, "dataset layout", err}
+		}
+		if fill.value != nil || fill.disabled {
+			if fill.value != nil && uint64(len(fill.value)) != ds.Type.Size {
+				return &Error{path, r.Base + addr, "fill element size", ErrInvalid}
+			}
+			if r.fills == nil {
+				r.fills = make(map[*Dataset]fillValue)
+			}
+			r.fills[ds] = fill
 		}
 	}
 	var err error

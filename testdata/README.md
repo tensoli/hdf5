@@ -25,6 +25,14 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Sparse storage
+
+`TestNativeSparse` builds [a partial v1 chunk tree](make-sparse.c) with
+`h5cc`, HDF5 v1.8 format bounds and a big-endian fill element. `h5dump`
+checks Go-created allocations, mixed chunks and recording snapshots.
+`TestSparseModels` checks dimension associations, types, order and values
+with `ncdump` in both models.
+
 ## Dimension scales
 
 `TestDimensionScales` exercises labels, multiple scales on one axis, an

@@ -21,9 +21,6 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 	ds := c.ds
 	ref := chunkRef{ds.Address, uint64(c.size), 0}
 	var err error
-	if ds.Address == Undefined {
-		return nil, ErrUnsupported
-	}
 	switch ds.Index {
 	case "btree-v1":
 		ref, err = c.tree(start)
@@ -56,7 +53,7 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 		case "extensible-array":
 			ref, err = c.extensible(index)
 		case "implicit":
-			if index > (Undefined-ref.addr)/ref.size {
+			if index > (Undefined-1-ref.addr)/ref.size {
 				return nil, ErrLimit
 			}
 			ref.addr += index * ref.size
@@ -68,7 +65,7 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 		return nil, err
 	}
 	if ref.addr == Undefined {
-		return nil, fmt.Errorf("%w: missing chunk", ErrUnsupported)
+		return nil, nil // Synthesize only the selected bytes.
 	}
 	b := c.r.block(c.path, ref.addr, ref.size)
 	if b.err != nil {
@@ -112,6 +109,9 @@ func (c chunkReader) tree(start []uint64) (chunkRef, error) {
 				d.fail("chunk key byte offset", ErrInvalid)
 			}
 			next := d.uint(8)
+			if next == Undefined {
+				d.fail("chunk tree address", ErrInvalid)
+			}
 			if d.err != nil {
 				return chunkRef{}, d.err
 			}
@@ -126,7 +126,7 @@ func (c chunkReader) tree(start []uint64) (chunkRef, error) {
 			}
 		}
 		if !found || level == 0 && !exact {
-			return chunkRef{}, fmt.Errorf("%w: unallocated chunk", ErrUnsupported)
+			return chunkRef{addr: Undefined}, nil
 		}
 		if level == 0 {
 			return ref, nil
@@ -162,6 +162,9 @@ func (c *chunkReader) fixed(i uint64) (chunkRef, error) {
 		d.fail("fixed array index", ErrInvalid)
 		return chunkRef{}, d.err
 	}
+	if d.Data == nil {
+		return chunkRef{addr: Undefined}, nil
+	}
 	d.take(i * c.width)
 	return c.entry(&d, c.kind, c.width)
 }
@@ -180,6 +183,10 @@ func (c *chunkReader) openFixed() error {
 	}
 	if h.err != nil {
 		return h.err
+	}
+	if addr == Undefined {
+		c.fixedEntries, c.count = &decoder{}, n
+		return nil
 	}
 	d := c.r.block(c.path, addr, 18+width*n)
 	d.checksum()
@@ -216,13 +223,13 @@ func (c *chunkReader) extensible(i uint64) (chunkRef, error) {
 	}
 	h.take(32)
 	total := h.uint(8)
-	if i >= total {
-		h.fail("extensible array index", ErrInvalid)
-	}
 	h.take(8)
 	addr := h.uint(8)
 	if h.err != nil {
 		return chunkRef{}, h.err
+	}
+	if i >= total {
+		return chunkRef{addr: Undefined}, nil
 	}
 	d := c.r.block(c.path, addr, 18+4*width+pointers*8)
 	d.checksum()
@@ -243,6 +250,9 @@ func (c *chunkReader) extensible(i uint64) (chunkRef, error) {
 		n := uint64(size)
 		next := d.uint(8)
 		if i < n {
+			if next == Undefined {
+				return chunkRef{addr: Undefined}, nil
+			}
 			b := c.r.block(c.path, next, 22+n*width)
 			b.checksum()
 			b.expect("EADB\x00")

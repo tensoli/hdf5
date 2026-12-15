@@ -313,7 +313,7 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 		if attr && doc["storage"] != nil {
 			return nil, fmt.Errorf("%s: storage is only valid for datasets", path)
 		}
-		if err := in.dataset(path, doc, node); err != nil {
+		if err := in.dataset(path, doc, node, attr); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		if attr && node.Null {
@@ -402,7 +402,7 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 	return node, nil
 }
 
-func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) error {
+func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, attr bool) error {
 	t, err := parseType(doc["dtype"])
 	if err != nil {
 		return err
@@ -480,16 +480,22 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 	if supplied {
 		return nil
 	}
-	n, err := format.ByteSize(v.Type.Size, shape, 64<<20)
-	if err != nil {
-		return err
-	}
 	fill := node.Fill
-	if val, present := doc["default"]; present {
+	val, present := doc["default"]
+	if present {
 		fill, err = literal(v.Type, val)
 		if err != nil {
 			return err
 		}
+	}
+	if !attr && len(shape) > 0 && (!present || bytes.Equal(fill, node.Fill) || node.Fill == nil && len(bytes.Trim(fill, "\x00")) == 0) {
+		_, err := format.ByteSize(v.Type.Size, shape, math.MaxInt)
+		node.FillOnly = true
+		return err
+	}
+	n, err := format.ByteSize(v.Type.Size, shape, 64<<20)
+	if err != nil {
+		return err
 	}
 	if v.Type.Variable || v.Type.Class == "vlen" {
 		if _, err := format.AllocateSequences(v, n/16, 64<<20); err != nil {

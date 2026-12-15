@@ -30,6 +30,7 @@ type Node struct {
 	Deflate              *int
 	ScaleOffset          *int
 	Fill                 []byte
+	FillOnly             bool // logical extent without a supplied payload
 }
 
 type encoder []byte

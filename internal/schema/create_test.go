@@ -109,6 +109,7 @@ func TestRejectNonzeroNestedHeapReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := plan.Children["table"].Data
+	v.Raw = make([]byte, v.Type.Size)
 	v.Raw[0] = 1
 	f, err := os.CreateTemp(t.TempDir(), "invalid")
 	if err != nil {
@@ -235,7 +236,7 @@ func TestStorageSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(plan.Children["x"].Data.Raw, []byte{254, 255, 254, 255, 254, 255}) {
+	if x := plan.Children["x"]; !x.FillOnly || !bytes.Equal(x.Fill, []byte{254, 255}) || len(x.Data.Raw) != 0 {
 		t.Fatal("missing fill")
 	}
 }

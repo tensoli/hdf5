@@ -161,22 +161,45 @@ func (r *reader) read(path string, ds *Dataset, sel *Selection) (*Values, error)
 	if size == 0 {
 		return v, nil
 	}
+	unallocated := ds.Address == Undefined && (ds.Layout == "contiguous" || ds.Layout == "chunked")
+	if unallocated && uint64(size) > r.remaining {
+		return nil, ErrLimit
+	}
 	v.Raw = make([]byte, size)
+	if unallocated {
+		err = r.fillData(ds, v.Raw)
+	} else {
+		err = r.readSelection(path, ds, s, v.Raw)
+	}
+	if err != nil {
+		return nil, err
+	}
+	limit := min(r.Limit, r.remaining)
+	addr := r.Base
+	if ds.Address < r.End-r.Base {
+		addr += ds.Address
+	}
+	if err := r.resolveValues(path, v, &limit, addr); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (r *reader) readSelection(path string, ds *Dataset, s Selection, raw []byte) error {
 	cr := chunkReader{r: r, path: path, ds: ds}
+	var err error
 	if ds.Layout == "chunked" {
 		cr.size, err = ByteSize(ds.Type.Size, ds.Chunks, r.Limit)
 		if err != nil {
-			return nil, err
+			return err
 		}
-	} else if ds.Address == Undefined {
-		return nil, ErrUnsupported
 	}
 	rank := len(s.Count)
 	pos := make([]uint64, rank)
 	start := make([]uint64, rank)
 	var cached []uint64
 	var chunk []byte
-	for out := 0; out < size; {
+	for out := 0; out < len(raw); {
 		// Copy the longest consecutive run on the inner axis without
 		// crossing a chunk. Carry higher dimensions in row-major order.
 		run := uint64(1)
@@ -195,45 +218,54 @@ func (r *reader) read(path string, ds *Dataset, sel *Selection) (*Values, error)
 				}
 			}
 			if index > (math.MaxUint64-x)/n {
-				return nil, ErrLimit
+				return ErrLimit
 			}
 			index = index*n + x
 		}
 		if index > math.MaxUint64/ds.Type.Size {
-			return nil, ErrLimit
+			return ErrLimit
 		}
 		offset, n := index*ds.Type.Size, run*ds.Type.Size
 		var data []byte
 		switch ds.Layout {
 		case "chunked":
-			if chunk == nil || !slices.Equal(start, cached) {
+			if cached == nil || !slices.Equal(start, cached) {
 				chunk, err = cr.load(start)
 				if err != nil {
-					return nil, err
+					return err
 				}
 				cached = append(cached[:0], start...)
 			}
-			data = chunk[offset : offset+n]
+			if chunk != nil {
+				data = chunk[offset : offset+n]
+			}
 		case "compact", "contiguous":
 			if offset > ds.Size || n > ds.Size-offset {
-				return nil, ErrInvalid
+				return ErrInvalid
 			}
 			if ds.Layout == "compact" {
 				data = ds.Compact[offset : offset+n]
 			} else {
 				if offset > Undefined-ds.Address {
-					return nil, ErrLimit
+					return ErrLimit
 				}
 				b := r.block(path, ds.Address+offset, n)
 				if b.err != nil {
-					return nil, b.err
+					return b.err
 				}
 				data = b.Data
 			}
 		default:
-			return nil, ErrUnsupported
+			return ErrUnsupported
 		}
-		out += copy(v.Raw[out:], data)
+		if data == nil {
+			if err := r.fillData(ds, raw[out:out+int(n)]); err != nil {
+				return err
+			}
+		} else {
+			copy(raw[out:], data)
+		}
+		out += int(n)
 		for i := rank - 1; i >= 0; i-- {
 			pos[i] += run
 			if pos[i] < s.Count[i] {
@@ -243,15 +275,7 @@ func (r *reader) read(path string, ds *Dataset, sel *Selection) (*Values, error)
 			run = 1
 		}
 	}
-	limit := min(r.Limit, r.remaining)
-	addr := r.Base
-	if ds.Address < r.End-r.Base {
-		addr += ds.Address
-	}
-	if err := r.resolveValues(path, v, &limit, addr); err != nil {
-		return nil, err
-	}
-	return v, nil
+	return nil
 }
 
 // Field projects a fixed-size compound member without Go struct padding.

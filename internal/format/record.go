@@ -88,12 +88,24 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 	if err != nil {
 		return err
 	}
-	if size == 0 || v.Shape[0] > maxDirectChunks*node.Chunks[0] {
+	if size == 0 || node.Chunks[0] > math.MaxUint32 || v.Shape[0] > maxDirectChunks*node.Chunks[0] {
 		return ErrLimit
 	}
 	st := &stream{index: chunkIndex{size: size, unlimited: true, filtered: node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil}}
 	rec.w.streams[node] = st
 	rec.paths[path] = node
+	if node.FillOnly {
+		// Preserve slots preceding future appends and the initialized
+		// prefix of a partially filled final chunk.
+		st.index.entries = make([]chunkRef, v.Shape[0]/node.Chunks[0])
+		for i := range st.index.entries {
+			st.index.entries[i].addr = Undefined
+		}
+		st.tail = make([]byte, int(v.Shape[0]%node.Chunks[0])*(size/int(node.Chunks[0])))
+		repeatFill(st.tail, node.Fill)
+		node.FillOnly = false
+		return nil
+	}
 	b, err := rec.w.pack(v)
 	if err != nil {
 		return err

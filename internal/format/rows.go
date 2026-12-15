@@ -73,12 +73,7 @@ func (src RowSource) copyRows(node *Node, chunk int, emit func([]byte) error) er
 		}
 		if chunk != 0 && len(dst) < chunk {
 			tail := buf[len(dst):]
-			clear(tail)
-			if node.Fill != nil {
-				for len(tail) > 0 {
-					tail = tail[copy(tail, node.Fill):]
-				}
-			}
+			repeatFill(tail, node.Fill)
 			dst = buf
 		}
 		if err := emit(dst); err != nil {

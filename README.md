@@ -27,6 +27,9 @@ ninth entry or when an entry exceeds the compact message size limit.
 `Object.LinkOrder` and `Object.AttributeOrder` list local names in creation
 order, or `nil` when untracked. Set the corresponding [input maps](schema.md#creation-order)
 to preserve order when writing. Use keyed `Object` and `Inputs` literals.
+Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
+Reads return the HDF5 fill value for unallocated regions, including
+strided selections across stored and missing chunks.
 Chunked `float64` data supports decimal scale-offset (0–15 places)
 before shuffle and deflate.
 The [recorder](schema.md#recording) checks coordinated append batches and

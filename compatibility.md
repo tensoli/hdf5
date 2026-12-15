@@ -17,7 +17,7 @@ superblock v2. These are reader observations, not writer acceptance.
 | groups | Reads nested numeric and variable string data and resolves a shared parent scale. |
 | numeric | Reads all integer widths, float32/64, including big-endian int16 and float64. |
 | unlimited | Reads `[2,3]` with both maxima unlimited. Like classic, layout v3 uses a v1 chunk B-tree, not a v2 index. |
-| sparse | Inspection succeeds; both unallocated contiguous and chunked reads fail. |
+| sparse | Reads unallocated contiguous float32 and chunked int32 data with explicit fill values. |
 | vlen, types | Committed types are misclassified as incomplete datasets before value decoding. |
 | dense, large | Reads all 256 integer attributes and a 70,000-byte text attribute in a huge heap object. |
 | links | Resolves all 257 links through an indirect heap and multilevel name index. |
@@ -64,8 +64,9 @@ Preview skips payload reads for oversized arrays and complex types.
 - Storage: compact, contiguous, v1 chunk B-trees, single and implicit
   chunks, unpaged fixed arrays and default extensible arrays through the
   six direct data blocks, plus the writer's 62-direct-block profile.
-  Indirect extensible arrays, v2 chunk B-trees,
-  paged arrays and missing chunks requiring fill synthesis are unsupported.
+  Missing storage uses the dataset fill message, including gaps in v1
+  chunk trees and array indexes. Undefined or disabled fill, indirect
+  extensible arrays, v2 chunk B-trees and paged arrays are unsupported.
 - Filters: per-chunk masks, deflate, shuffle, Fletcher32 and TUP's
   decimal scale-offset encoding for little-endian float64. Other
   scale-offset modes and unknown active filters are rejected.
@@ -93,8 +94,9 @@ zero-initialized records. It supports
 contiguous data and full-width row chunks, including decimal scale-offset
 for float64, shuffle and deflate. Fixed arrays use one checksummed block
 with up to 1,048,576 chunks and new extensible arrays are limited to 65,476
-chunks. The per-chunk limit is 64 MiB. Sparse writes and arbitrary edits
-of existing archives are outside this profile.
+chunks. The per-chunk limit is 64 MiB. The writer skips [fill-only
+storage](schema.md#sparse-storage). Arbitrary edits of existing archives
+are outside this profile.
 
 Links and attributes switch independently to dense storage above eight
 entries or when an encoded message exceeds 65,535 bytes. Dense entries

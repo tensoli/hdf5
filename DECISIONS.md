@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Automatic sparse storage (accepted)
+
+Use the existing `storage.fill` and HDF5 default fill instead of adding
+a sparse switch. Preserve the logical shape and omit fill-only chunks
+before filtering. Compare packed bytes to preserve signed zeros and NaN
+payloads. Read missing regions from physical fill metadata independently
+of application attributes. See [sparse storage](schema.md#sparse-storage).
+
 ## 2026-12-15 — Explicit creation order (accepted)
 
 Use optional `LinkOrder` and `AttributeOrder` maps in `Inputs` and local

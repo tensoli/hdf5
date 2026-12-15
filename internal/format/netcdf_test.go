@@ -173,9 +173,6 @@ func TestNetCDFReference(t *testing.T) {
 				t.Run(path[1:], func(t *testing.T) {
 					v, err := m.Read(src, path, nil, 8<<20)
 					if err != nil {
-						if tc.name == "sparse" && errors.Is(err, ErrUnsupported) {
-							t.Skip(err)
-						}
 						t.Fatal(path, err)
 					}
 					if path == "/run/label" {
