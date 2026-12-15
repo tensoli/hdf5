@@ -69,6 +69,12 @@ func (r *Reader) ReadAttribute(path, name string, budget uint64) (*Values, error
 	return r.meta.ReadAttribute(r.src, path, name, budget)
 }
 
+// ResolveReference returns the indexed object in this snapshot, or (nil, nil)
+// for a null reference. Index is relative to the selected values.
+func (r *Reader) ResolveReference(v *Values, index int) (*Object, error) {
+	return r.meta.ResolveReference(v, index)
+}
+
 // Preview returns a descriptor and, for small simple datasets, inline values.
 func (r *Reader) Preview(path string, elements, budget uint64) (*Dataset, *Values, error) {
 	return r.meta.Preview(r.src, path, elements, budget)

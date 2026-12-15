@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Logical object references (accepted)
+
+Use `Values.References` with absolute target paths and an empty string for
+null. `Reader.ResolveReference` returns the existing object identity. Raw
+addresses would couple callers to a particular file layout and prevent
+portable creation. Reserve target headers before encoding data so even
+compressed forward references and cycles work. See [scope and examples](schema.md#object-references).
+
 ## 2026-12-15 — Typed variable-length sequences (accepted)
 
 Use `Values.Sequences []Values` instead of untyped blobs to retain child

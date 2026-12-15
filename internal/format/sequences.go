@@ -33,15 +33,15 @@ func AllocateSequences(v *Values, count int, limit uint64) (uint64, error) {
 	return uint64(n), nil
 }
 
-func (r *reader) resolveSequences(path string, v *Values, limit *uint64) error {
+func (r *reader) resolveValues(path string, v *Values, limit *uint64, offset uint64) error {
 	if !v.Type.Variable && v.Type.Class != "vlen" {
-		return nil
+		return r.readReferences(path, v, limit, offset)
 	}
 	// The datatype parser limits nesting. Charge expanded descriptors across
 	// the whole tree, including repeated references to the same heap object.
 	n, err := AllocateSequences(v, len(v.Raw)/16, min(*limit, r.remaining))
 	if err != nil {
-		return &Error{path, r.Base, "sequence allocation", err}
+		return &Error{path, offset, "sequence allocation", err}
 	}
 	*limit -= n
 	for i := range len(v.Raw) / 16 {
@@ -67,7 +67,7 @@ func (r *reader) resolveSequences(path string, v *Values, limit *uint64) error {
 		}
 		child := &v.Sequences[i]
 		child.Shape[0], child.Raw = count, data
-		if err := r.resolveSequences(path, child, limit); err != nil {
+		if err := r.resolveValues(path, child, limit, ref.Offset); err != nil {
 			return err
 		}
 	}
@@ -88,8 +88,11 @@ func checkValues(v *Values, limit uint64, depth int) error {
 		return err
 	}
 	if !v.Type.Variable && v.Type.Class != "vlen" {
-		if len(v.Raw) != n || len(v.Sequences) != 0 || len(v.Variable) != 0 {
+		if len(v.Sequences) != 0 || len(v.Variable) != 0 {
 			return ErrInvalid
+		}
+		if err := checkReferences(v, n); err != nil {
+			return err
 		}
 		if HasHeap(v.Type) {
 			for _, x := range v.Raw {
@@ -100,7 +103,7 @@ func checkValues(v *Values, limit uint64, depth int) error {
 		}
 		return nil
 	}
-	if v.Type.Size != 16 || v.Type.Class == "vlen" && v.Type.Base == nil {
+	if len(v.References) != 0 || v.Type.Size != 16 || v.Type.Class == "vlen" && v.Type.Base == nil {
 		return ErrInvalid
 	}
 	if !typedSequence(v.Type) {

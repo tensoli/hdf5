@@ -14,6 +14,7 @@ type Metadata struct {
 	Base, End, Root uint64
 	Version         byte
 	Objects         map[uint64]*Object
+	paths           map[uint64]string // first hard-link path in sorted traversal
 }
 
 type Object struct {
@@ -124,6 +125,7 @@ func Inspect(src Source, budget uint64) (*Metadata, error) {
 		return nil, err
 	}
 	r.Objects = make(map[uint64]*Object)
+	r.paths = make(map[uint64]string)
 	if err := r.visit("/", r.Root, 0); err != nil {
 		return nil, err
 	}
@@ -185,8 +187,14 @@ func (r *reader) visit(path string, addr uint64, depth int) error {
 	if depth > 128 || len(path) > 65536 || len(r.Objects) >= 1_000_000 {
 		return &Error{path, r.Base, "graph depth or size", ErrLimit}
 	}
+	// Retained paths can repeat a long common prefix many times.
+	if uint64(len(path)) > r.remaining {
+		return &Error{path, r.Base, "reference path budget", ErrLimit}
+	}
+	r.remaining -= uint64(len(path))
 	o := &Object{Attributes: make(map[string]Attribute)}
 	r.Objects[addr] = o
+	r.paths[addr] = path
 	if err := r.header(path, addr, o); err != nil {
 		return err
 	}

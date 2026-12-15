@@ -54,6 +54,19 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 	if node == nil || depth > 128 {
 		return ErrInvalid
 	}
+	// Recording writes fresh object headers at each flush. A stored address
+	// could otherwise refer to an obsolete snapshot.
+	if node.Data != nil && HasReferences(node.Data.Type) {
+		return fmt.Errorf("%s: references require Create: %w", path, ErrUnsupported)
+	}
+	for name, v := range node.Attrs {
+		if v == nil {
+			return ErrInvalid
+		}
+		if HasReferences(v.Type) {
+			return fmt.Errorf("%s/@%s: references require Create: %w", strings.TrimSuffix(path, "/"), name, ErrUnsupported)
+		}
+	}
 	for name, child := range node.Children {
 		if err := rec.prepare(strings.TrimSuffix(path, "/")+"/"+name, child, depth+1); err != nil {
 			return err
@@ -146,6 +159,9 @@ func (rec *Recording) SetAttributes(n *Node, attrs map[string]*Values) error {
 	for name, v := range attrs {
 		if !validName(name) || v == nil {
 			return ErrInvalid
+		}
+		if HasReferences(v.Type) {
+			return ErrUnsupported
 		}
 	}
 	delete(rec.w.fixed, n)

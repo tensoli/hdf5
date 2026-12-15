@@ -15,6 +15,9 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 	if err != nil {
 		return err
 	}
+	if (node.Rows != nil || node.Fill != nil) && HasReferences(v.Type) {
+		return ErrUnsupported
+	}
 	s, err := encodeSpace(v.Shape, node.Unlimited)
 	if node.Null {
 		if len(v.Shape) != 0 || node.Unlimited || len(node.Chunks) != 0 || node.Rows != nil {

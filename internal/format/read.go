@@ -21,6 +21,9 @@ type Values struct {
 	Raw       []byte
 	Variable  [][]byte
 	Sequences []Values
+	// References holds absolute hard-link paths in element and field order.
+	// The empty string denotes a null object reference.
+	References []string
 }
 
 // Lookup resolves local hard and soft links. Soft targets are relative to
@@ -241,7 +244,11 @@ func (r *reader) read(path string, ds *Dataset, sel *Selection) (*Values, error)
 		}
 	}
 	limit := min(r.Limit, r.remaining)
-	if err := r.resolveSequences(path, v, &limit); err != nil {
+	addr := r.Base
+	if ds.Address < r.End-r.Base {
+		addr += ds.Address
+	}
+	if err := r.resolveValues(path, v, &limit, addr); err != nil {
 		return nil, err
 	}
 	return v, nil
@@ -257,8 +264,25 @@ func (v *Values) Field(name string) (*Values, error) {
 			return nil, ErrUnsupported
 		}
 		out := &Values{Type: f.Type, Shape: v.Shape}
+		first, count, stride := 0, 0, 0
+		if len(v.References) != 0 {
+			for _, member := range v.Type.Fields {
+				n := referenceCount(member.Type)
+				if member.Name == name {
+					first, count = stride, n
+				}
+				stride += n
+			}
+		}
 		for data := v.Raw; len(data) > 0; data = data[v.Type.Size:] {
 			out.Raw = append(out.Raw, data[f.Offset:f.Offset+f.Type.Size]...)
+			if count != 0 {
+				if first+count > len(v.References) {
+					return nil, ErrInvalid
+				}
+				out.References = append(out.References, v.References[first:first+count]...)
+				first += stride
+			}
 		}
 		return out, nil
 	}

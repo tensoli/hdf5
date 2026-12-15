@@ -23,8 +23,8 @@ superblock v2. These are reader observations, not writer acceptance.
 | links | Inspection rejects the indirect fractal heap. |
 
 `DIMENSION_LIST` uses variable-length object references; `REFERENCE_LIST`
-uses compound records containing references. The classic case reads the
-two reference sequences via `ReadAttribute` without resolving their targets.
+uses compound records containing references. The classic case resolves
+`/sample` to `/t` and `/x` and checks the reverse reference from `/t`.
 [Anonymous VLENs](testdata/README.md#variable-length-sequences) work independently
 of the named type limitation. NetCDF-4 writer acceptance requires
 independent logical comparisons for both models; it remains unverified.
@@ -67,6 +67,9 @@ Preview skips payload reads for oversized arrays and complex types.
 - Values: exact-width signed and unsigned integers, float32/64, strings,
   typed and nested variable-length sequences and fixed-size compound projections.
   Sequence expansion is bounded by the block limit and read budget.
+- Standard object references resolve against the hard-link graph, including
+  array, compound and VLEN members. Region and generalized references are
+  unsupported. See the [creation contract](schema.md#object-references).
   The reader retains packed bytes for other fixed-size elements.
 
 All six originals and six test conversions matched the reference payloads.

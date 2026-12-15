@@ -45,6 +45,9 @@ func plannedValue(kind string, v *format.Values, null bool) (*object, error) {
 	if err := format.CheckType(v.Type); err != nil {
 		return nil, err
 	}
+	if format.HasReferences(v.Type) {
+		return nil, fmt.Errorf("references require Create: %w", format.ErrUnsupported)
+	}
 	shape := append([]uint64{}, v.Shape...)
 	o := valueObject(kind, v.Type, format.Dataspace{Shape: shape, Null: null})
 	if null {

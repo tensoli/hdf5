@@ -70,8 +70,13 @@ if err != nil { return err }
 first, err := hdf5.Numbers[int32](&v.Sequences[0]) // [7 -8 9]
 ```
 
-Use keyed `Values` literals. The added `Sequences` field requires migrating
-positional literals. See [sequence representation](schema.md#variable-length-sequences).
+`r.ResolveReference(v, i)` returns the target `*Object` for the zero-based
+reference slot in a selection or attribute, or `(nil, nil)` for a null
+reference. For a variable-length element pass `&v.Sequences[j]`.
+Inspection charges retained hard-link paths to its byte budget.
+Use keyed `Values` literals: `Sequences` and `References` require migrating
+positional literals. See [object references](schema.md#object-references)
+and [sequence representation](schema.md#variable-length-sequences).
 
 `hdf5.Compile(doc)` accepts a parsed [schema](schema.md). Use `Validate`
 on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`

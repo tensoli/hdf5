@@ -47,6 +47,7 @@ func (e *encoder) message(id byte, p []byte) error {
 }
 
 type writer struct {
+	root      *Node
 	pending   []pendingHeader
 	addresses map[*Node]uint64
 	deflater  *zlib.Writer
@@ -79,7 +80,10 @@ func Write(dst io.WriterAt, root *Node) (uint64, error) {
 	if root == nil || root.Data != nil {
 		return 0, ErrInvalid
 	}
-	w := writer{dst: dst, end: 48, addresses: make(map[*Node]uint64)}
+	w := writer{root: root, dst: dst, end: 48, addresses: make(map[*Node]uint64)}
+	if err := w.reserveReferences(root, "/", 0); err != nil {
+		return 0, err
+	}
 	addr, err := w.object("/", root, 0)
 	if err != nil {
 		return 0, err
@@ -185,12 +189,29 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	}
 	header := encoder("OHDR\x02\x02")
 	header.u32(uint64(len(msgs)))
-	if node.aliases != 0 {
+	target, reserved := w.addresses[node]
+	if reserved {
+		prefix := encoder("OHDR\x02\x02")
+		prefix.u32(20)
+		var continuation encoder
+		continuation.u64(w.end)
+		continuation.u64(uint64(len(msgs)) + 8)
+		if err := prefix.message(16, continuation); err != nil {
+			return 0, err
+		}
+		if err := w.writeAt(prefix.seal(), target); err != nil {
+			return 0, err
+		}
+		header = encoder("OCHK")
+	} else if node.aliases != 0 {
 		w.addresses[node] = w.end
 	}
+	addr := w.end
+	if reserved {
+		addr = target
+	}
 	if len(refs) > 0 {
-		addr := w.end
-		w.pending = append(w.pending, pendingHeader{addr, header, msgs, refs})
+		w.pending = append(w.pending, pendingHeader{w.end, header, msgs, refs})
 		w.end += uint64(len(header) + len(msgs) + 4)
 		if w.end > math.MaxInt64 {
 			return 0, ErrLimit
@@ -198,7 +219,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		return addr, nil
 	}
 	header = append(header, msgs...)
-	addr, err := w.emit(header.seal())
+	_, err := w.emit(header.seal())
 	if err == nil && w.fixed != nil && node.Data != nil && !node.Unlimited {
 		w.fixed[node] = addr
 	}
@@ -245,6 +266,12 @@ func encodeType(t Datatype, depth int) (encoder, error) {
 	}
 	var b encoder
 	switch t.Class {
+	case "reference":
+		if t.Size != 8 {
+			return nil, ErrUnsupported
+		}
+		b = encoder{0x17, 0, 0, 0}
+		b.u32(8)
 	case "uint", "int":
 		if t.Size > 8 || t.Size&(t.Size-1) != 0 {
 			return nil, ErrUnsupported
@@ -417,7 +444,7 @@ func (w *writer) pack(v *Values) ([]byte, error) {
 
 func (w *writer) packChecked(v *Values) ([]byte, error) {
 	if !v.Type.Variable && v.Type.Class != "vlen" {
-		return v.Raw, nil
+		return w.packReferences(v)
 	}
 	values, width := v.Variable, uint64(1)
 	if typedSequence(v.Type) {

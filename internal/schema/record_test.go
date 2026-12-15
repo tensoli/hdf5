@@ -72,6 +72,33 @@ func TestSequenceRecording(t *testing.T) {
 	}
 }
 
+func TestRecordingRejectsReferences(t *testing.T) {
+	s := compile(t, `{"kind":"group"}`)
+	f, err := os.CreateTemp(t.TempDir(), "record")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := s.Begin(f, Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := &format.Values{Type: format.Datatype{Class: "reference", Size: 8}, References: []string{"/"}}
+	if err = r.SetAttributes("/", map[string]*format.Values{"target": ref}); !errors.Is(err, format.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	group := compile(t, `{"required":["ref"],"properties":{"ref":{"dtype":"reference","shape":[]}}}`)
+	if err = r.Define("/g", group, Inputs{}); !errors.Is(err, format.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if err = r.Define("/g", s, Inputs{}); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDynamicRecording(t *testing.T) {
 	s := compile(t, `{"properties":{"ms":{"kind":"group"}},"additionalProperties":false,"attributes":{"properties":{"status":{"dtype":"uint8","maximum":2}}}}`)
 	group := compile(t, `{"required":["missing","data"],"properties":{"missing":{"dtype":"uint8","shape":null},"data":{"dtype":"uint8","shape":["N"],"storage":{"chunks":[1],"unlimited":["N"]}}}}`)

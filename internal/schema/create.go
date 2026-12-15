@@ -125,6 +125,8 @@ func resolve(axes []axis, dims map[string]uint64) ([]uint64, error) {
 func concrete(t *datatype) (format.Datatype, error) {
 	dt := format.Datatype{Class: t.name}
 	switch t.name {
+	case "reference":
+		dt.Size = 8
 	case "string":
 		dt.UTF8 = t.charset != "ascii"
 		dt.Variable = t.length <= 0
@@ -447,7 +449,7 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 		}
 	}
 	if rows, ok := in.Rows[path]; ok {
-		if supplied || node.Unlimited || len(shape) == 0 || rows.Reader == nil || format.HasHeap(v.Type) {
+		if supplied || node.Unlimited || len(shape) == 0 || rows.Reader == nil || format.HasHeap(v.Type) || format.HasReferences(v.Type) {
 			return errors.New("row source requires a fixed dataset without explicit values")
 		}
 		delete(in.Rows, path)

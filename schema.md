@@ -96,6 +96,32 @@ types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
 
+## Object references
+
+Use `dtype: reference` for standard eight-byte HDF5 object references. For
+example, create a dataset with `shape: [3]` pointing to two objects and null:
+
+```go
+v := &hdf5.Values{
+    Type: hdf5.Datatype{Class: "reference", Size: 8},
+    Shape: []uint64{3},
+    References: []string{"/time", "/wavelength", ""},
+}
+```
+
+`Create` accepts absolute hard-link paths, including aliases, forward
+targets, self references and cycles. Soft, external and missing targets
+are rejected. Supply paths in row-major element order, then declared
+compound field and array order. For records and arrays include packed
+`Raw` storage; the writer replaces reference slots in a copy. For VLEN
+references put the paths in each child `Values`. Zero-initialized slots
+without paths are null. Raw addresses alone cannot be copied between files.
+
+Reads return the first hard path found by sorted depth-first traversal;
+aliases resolve to the same `*Object`. `Field` projects the corresponding
+paths. A dangling address fails the read. Recording snapshots can relocate
+objects, so `Begin`, `Define` and `SetAttributes` reject reference types.
+
 ## Variable-length sequences
 
 For `dtype: {type: vlen, base: int32}` and `shape: [2]`, supply two

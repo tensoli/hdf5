@@ -150,6 +150,9 @@ func (d *decoder) datatype(depth int) Datatype {
 			t.Fields = append(t.Fields, Field{name, off, member})
 		}
 	case 7:
+		if flags != 0 || size != 8 {
+			d.fail("non-object reference", ErrUnsupported)
+		}
 		t.Class = "reference"
 	case 8:
 		t.Class = "enum"

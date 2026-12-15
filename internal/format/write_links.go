@@ -110,13 +110,17 @@ func (w *writer) resolveLinks() error {
 			binary.LittleEndian.PutUint64(p.messages[ref.offset:], addr)
 		}
 		b := append(p.header, p.messages...).seal()
-		n, err := w.dst.WriteAt(b, int64(p.address))
-		if err != nil {
+		if err := w.writeAt(b, p.address); err != nil {
 			return err
-		}
-		if n != len(b) {
-			return io.ErrShortWrite
 		}
 	}
 	return nil
+}
+
+func (w *writer) writeAt(b []byte, addr uint64) error {
+	n, err := w.dst.WriteAt(b, int64(addr))
+	if err == nil && n != len(b) {
+		return io.ErrShortWrite
+	}
+	return err
 }

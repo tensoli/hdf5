@@ -90,15 +90,30 @@ func TestNetCDFReference(t *testing.T) {
 			}
 			switch tc.name {
 			case "classic":
-				// Decode the VLEN containers without assuming reference identity.
 				dims, err := m.ReadAttribute(src, "/sample", "DIMENSION_LIST", 1<<20)
 				if err != nil || len(dims.Sequences) != 2 {
 					t.Fatal(dims, err)
 				}
-				for _, axis := range dims.Sequences {
+				for i, axis := range dims.Sequences {
 					if axis.Type.Class != "reference" || !slices.Equal(axis.Shape, []uint64{1}) || len(axis.Raw) != 8 {
 						t.Fatal(axis)
 					}
+					obj, err := m.ResolveReference(&axis, 0)
+					if err != nil || obj != at(t, m, []string{"/t", "/x"}[i]) {
+						t.Fatal("wrong dimension target", i, err)
+					}
+				}
+				reverse, err := m.ReadAttribute(src, "/t", "REFERENCE_LIST", 1<<20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				targets, err := reverse.Field("dataset")
+				if err != nil {
+					t.Fatal(err)
+				}
+				obj, err := m.ResolveReference(targets, 0)
+				if err != nil || obj != at(t, m, "/sample") {
+					t.Fatal("wrong reverse target", err)
 				}
 				s := &Selection{Start: []uint64{1, 1}, Count: []uint64{2, 2}}
 				v, err := m.Read(src, "/sample", s, 8<<20)

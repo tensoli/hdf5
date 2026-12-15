@@ -33,7 +33,7 @@ func (m *Metadata) ReadAttribute(src Source, path, name string, budget uint64) (
 	r := reader{Source: src, Metadata: *m, remaining: budget - n, heaps: make(map[uint64]map[uint64][]byte)}
 	v := &Values{Type: a.Type, Shape: slices.Clone(a.Space.Shape), Raw: slices.Clone(a.Raw)}
 	limit := min(src.Limit, r.remaining)
-	if err := r.resolveSequences(path, v, &limit); err != nil {
+	if err := r.resolveValues(path, v, &limit, m.Base); err != nil {
 		return nil, err
 	}
 	return v, nil

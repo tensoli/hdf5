@@ -25,6 +25,15 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Object references
+
+`TestObjectReferences` creates a compressed cyclic graph in Go and checks
+the VLEN attribute with `h5dump -a /axes`. A whole-file dump with HDF5
+2.3.0 recurses through the cycle. With `h5cc` available the test builds
+[a bounded native check](check-references.c) in a temporary directory.
+It dereferences each edge once and compares object tokens, including
+hard-link aliases. The NetCDF classic case supplies independent reader input.
+
 ## Variable-length sequences
 
 [`sequences.h5`](sequences.h5) was generated with the
