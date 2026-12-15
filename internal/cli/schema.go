@@ -3,11 +3,14 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"github.com/tensoli/hdf5/internal/inspect"
-	"github.com/tensoli/hdf5/internal/schema"
-	"go.yaml.in/yaml/v3"
 	"io"
 	"os"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/tensoli/hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/inspect"
+	"github.com/tensoli/hdf5/internal/schema"
 )
 
 func load(name string, dst any) error {
@@ -45,6 +48,10 @@ func (a *app) verdict(err error) error {
 	if err == nil {
 		return a.emit(object{"valid": true})
 	}
+	var fileError *os.PathError
+	if errors.As(err, &fileError) {
+		return err
+	}
 	if e := a.emit(object{"valid": false, "errors": []string{err.Error()}}); e != nil {
 		return e
 	}
@@ -74,10 +81,14 @@ func (a *app) validate(args []string) error {
 	if err != nil {
 		return err
 	}
-	f, err := inspect.Open(args[0])
+	f, err := os.Open(args[0])
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	return a.verdict(s.Validate(f.Source))
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	return a.verdict(s.Validate(format.Source{Reader: f, Size: uint64(st.Size()), Limit: inspect.Budget}))
 }

@@ -64,12 +64,37 @@ func (a *app) render(root *line) error {
 	}
 	return nil
 }
-func key(name string) string { return name[:len(name)-len(strings.TrimLeft(name, "_"))] + name }
+func (a *app) dumpKey(name string, attr bool) string {
+	prefix := "_"
+	if a.json {
+		prefix = "@"
+	}
+	n := len(name) - len(strings.TrimLeft(name, prefix))
+	if attr {
+		n++
+	}
+	return strings.Repeat(prefix, n) + name
+}
 func (a *app) view(f *inspect.File, kind, root string) error {
 	if a.depth < -1 {
 		return fmt.Errorf("invalid depth")
 	}
 	root = path.Clean(root)
+	if kind == "info" && strings.HasPrefix(path.Base(root), "@") {
+		o, err := f.Lookup(path.Dir(root))
+		if err != nil {
+			return err
+		}
+		v, ok := o.Attributes[strings.TrimPrefix(path.Base(root), "@")]
+		if !ok {
+			return fmt.Errorf("%s: attribute not found", root)
+		}
+		x, err := f.PreviewValue(root, v.Type, v.Space, a.limit)
+		if err != nil {
+			return err
+		}
+		return a.emit(object{"path": root, "kind": "attribute", "dtype": inspect.Type(v.Type), "shape": inspect.Space(v.Space), "value": x})
+	}
 	depth := a.depth
 	if kind == "info" && !a.recursive && root != "/" {
 		depth = 0
@@ -186,7 +211,7 @@ func (a *app) view(f *inspect.File, kind, root string) error {
 				if err != nil {
 					return err
 				}
-				m["_"+key(k)] = x
+				m[a.dumpKey(k, true)] = x
 			}
 			if t := o.Datatype; t != nil {
 				m["dtype"] = inspect.Type(*t)
@@ -206,7 +231,7 @@ func (a *app) view(f *inspect.File, kind, root string) error {
 		if d == 0 {
 			result = value
 		} else {
-			parents[path.Dir(p)][key(name)] = value
+			parents[path.Dir(p)][a.dumpKey(name, false)] = value
 		}
 		return nil
 	})

@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -111,6 +112,57 @@ func Run(args []string, out, stderr io.Writer) int {
 	flags.BoolVar(&c.force, "force", false, "replace an existing destination")
 	flags.BoolVar(&c.dry, "dry-run", false, "show the resolved plan without writing")
 	flags.BoolVar(&c.tree, "tree", false, "display dry run as a tree")
+	add("verify FILE", "Read all local datasets and attributes, checking stored checksums", 1, 1, func(args []string) error {
+		f, err := inspect.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		result, err := f.Verify()
+		if err != nil {
+			return a.verdict(err)
+		}
+		return a.emit(result)
+	})
+	add("stats FILE PATH", "Compute numeric statistics in bounded selections", 2, 2, func(args []string) error {
+		f, err := inspect.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		result, err := f.Stats(args[1])
+		if err != nil {
+			return err
+		}
+		return a.emit(result)
+	})
+	var comparison inspect.DiffOptions
+	diff := add("diff BEFORE AFTER", "Compare HDF5 files", 2, 2, func(args []string) error {
+		first, err := inspect.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer first.Close()
+		second, err := inspect.Open(args[1])
+		if err != nil {
+			return err
+		}
+		defer second.Close()
+		result, equal, err := first.Diff(second, comparison)
+		if err != nil {
+			return err
+		}
+		if err := a.emit(result); err != nil {
+			return err
+		}
+		if !equal {
+			return mismatch
+		}
+		return nil
+	})
+	diff.Flags().BoolVar(&comparison.Storage, "storage", false, "include layouts and filters")
+	diff.Flags().BoolVar(&comparison.Values, "values", false, "compare dataset contents")
+	diff.Flags().BoolVar(&comparison.IgnoreDimensions, "ignore-dimensions", false, "ignore dataset extents")
 	add("version", "Print build information", 0, 0, func([]string) error {
 		data := map[string]any{"version": "devel"}
 		if b, ok := debug.ReadBuildInfo(); ok {
@@ -161,10 +213,28 @@ func (a *app) emit(v any) error {
 		}
 	}
 	style(&node)
-	e := yaml.NewEncoder(a.out)
+	var buf bytes.Buffer
+	out := a.out
+	if a.color {
+		out = &buf
+	}
+	e := yaml.NewEncoder(out)
 	e.SetIndent(2)
 	if err := e.Encode(&node); err != nil {
 		return err
 	}
-	return e.Close()
+	if err := e.Close(); err != nil {
+		return err
+	}
+	if a.color {
+		for text := range strings.SplitAfterSeq(buf.String(), "\n") {
+			if k, v, ok := strings.Cut(text, ": "); ok {
+				text = "\033[36m" + k + "\033[0m: \033[38;5;147m" + strings.TrimSuffix(v, "\n") + "\033[0m\n"
+			}
+			if _, err := io.WriteString(a.out, text); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

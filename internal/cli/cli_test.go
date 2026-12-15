@@ -39,6 +39,12 @@ func TestInspection(t *testing.T) {
 	if got := run(t, 0, "read", f, "/pda/scan/@units"); got != "AU\n" {
 		t.Fatal(got)
 	}
+	if got := run(t, 0, "info", f, "/pda/scan/@units"); !strings.Contains(got, "value: AU") {
+		t.Fatal(got)
+	}
+	if got := run(t, 0, "dump", f, "--json"); !strings.Contains(got, `"@units": "AU"`) {
+		t.Fatal(got)
+	}
 	if got := run(t, 0, "dump", f, "--limit", "0"); !strings.Contains(got, "_units: AU") || !strings.Contains(got, "float64[2, 2]") {
 		t.Fatal(got)
 	}
@@ -46,6 +52,26 @@ func TestInspection(t *testing.T) {
 		t.Fatal(got)
 	}
 	run(t, 2, "read", f, "/pda/scan", "--slice", "0:3,:")
+}
+
+func TestAnalysis(t *testing.T) {
+	f := "../../testdata/tup-pda.hd5"
+	run(t, 0, "verify", f)
+	got := run(t, 0, "stats", f, "/pda/scan")
+	if !strings.Contains(got, "mean: -0.5") || !strings.Contains(got, "stddev: 1.5") {
+		t.Fatal(got)
+	}
+	run(t, 0, "diff", f, f, "--values", "--storage")
+	other := filepath.Join(t.TempDir(), "empty.h5")
+	doc := other + ".yaml"
+	if err := os.WriteFile(doc, []byte(run(t, 0, "schema", f, "--defaults", "--storage")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run(t, 0, "create", doc, other, "--set", "/pda/scan/@wavelength_nm=[190.23,191.23]")
+	run(t, 0, "diff", f, other)
+	if got := run(t, 1, "diff", f, other, "--values"); !strings.Contains(got, "/pda/scan") {
+		t.Fatal(got)
+	}
 }
 
 func TestCreate(t *testing.T) {

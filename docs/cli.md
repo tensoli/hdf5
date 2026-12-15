@@ -5,8 +5,9 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 2 usage or operational failure.
 
 - `dump FILE [PATH] [--depth N] [--limit 10] [--attributes-only]`:
-  inline small numeric/string arrays. Attributes use `_` and leading
-  underscores in native names double. Datasets with attributes use `value`.
+  inline small numeric/string arrays. Attributes use `_` in YAML and `@`
+  in JSON. Leading occurrences of the prefix in native names double.
+  Datasets with attributes use `value`.
 - `tree FILE [PATH] [--depth N] [--attributes] [--fields] [--storage]`:
   display groups, `@attributes`, `.fields`, hard aliases (`=>`) and
   symbolic links (`->`). External targets are never opened.
@@ -18,6 +19,13 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
   Use slices for large data: a selection has a 64 MiB read budget and
   a one-million-element presentation limit.
 - `version`: report Go and build information.
+- `verify FILE`: decode all locally stored datasets and attributes, checking
+  checksums where present. Does not follow external links.
+- `stats FILE PATH`: finite count, non-finite count (`missing`), minimum,
+  maximum, mean and population standard deviation, calculated as float64.
+- `diff BEFORE AFTER [--storage] [--values] [--ignore-dimensions]`:
+  compare object paths, links, types, shapes and attributes. Storage and
+  dataset contents are opt-in. Value comparison requires dimensions.
 
 ## Schemas
 

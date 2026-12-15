@@ -7,6 +7,11 @@ to prioritize work.
 
 ## Design and implementation
 
+- Keep the standalone command in `cmd/hdf5` and CLI parsing and presentation
+  in `internal/cli`. Keep Cobra and YAML imports out of library packages.
+  Test the [command contract](docs/cli.md) with both producer fixtures.
+  Check creation against original constraints before publishing staged files.
+
 - Write the library in pure Go. Keep cgo, libhdf5 and external HDF5 tools
   out of the runtime. Use independent implementations for verification.
 - Reuse `internal/format` for bounded reads, checked sizes, metadata fields
