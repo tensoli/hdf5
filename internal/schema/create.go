@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 type storage struct {

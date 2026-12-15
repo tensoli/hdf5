@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 // Recording holds the metadata projection of the accepted batches.

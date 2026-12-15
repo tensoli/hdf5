@@ -5,8 +5,8 @@ package hdf5
 import (
 	"os"
 
-	"hdf5/internal/format"
-	"hdf5/internal/schema"
+	"github.com/tensoli/hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/schema"
 )
 
 // Metadata returned by a Reader is shared. Treat it as read-only.

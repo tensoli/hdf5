@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 func source(t *testing.T, path string) format.Source {

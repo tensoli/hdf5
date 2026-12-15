@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 func TestRecording(t *testing.T) {

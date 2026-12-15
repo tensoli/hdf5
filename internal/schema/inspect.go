@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 // A hard link may appear under multiple independently scoped dimension

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"hdf5"
+	"github.com/tensoli/hdf5"
 )
 
 func ExampleReader_Read() {

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 // datatype describes both an observed type and a (possibly partial) constraint.

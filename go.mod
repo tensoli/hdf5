@@ -1,4 +1,4 @@
-module hdf5
+module github.com/tensoli/hdf5
 
 go 1.27.0
 

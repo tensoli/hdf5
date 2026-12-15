@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 )
 
 const measurement = `{

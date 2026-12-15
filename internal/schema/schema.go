@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"hdf5/internal/format"
+	"github.com/tensoli/hdf5/internal/format"
 
 	js "github.com/santhosh-tekuri/jsonschema/v6"
 	"golang.org/x/text/message"

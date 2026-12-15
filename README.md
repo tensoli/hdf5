@@ -1,7 +1,8 @@
 # HDF5
 
-A pure Go library for creating, reading and validating standard HDF5 files
-using shared schemas. The first release targets three Tensoli applications:
+A pure Go library for reading, writing and validating HDF5 files without
+cgo or libhdf5. It supports partial reads, streaming writes and shared
+schemas. The first release targets three Tensoli applications:
 
 | Application | First-release use |
 | --- | --- |
@@ -9,7 +10,7 @@ using shared schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** Phase 8 application integration in progress. The local Go module `hdf5`
+**Status:** Phase 8 application integration in progress. The `hdf5` package
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
@@ -26,8 +27,14 @@ study](compatibility.md) and [decision log](DECISIONS.md) for scope.
 
 ## Go API
 
-Use Go 1.27 and include the local `hdf5` module in your Go workspace.
-Import `hdf5`. There is no published module version yet.
+Use Go 1.27 or later with Git access to the private repository. From your
+application module, install the current development revision:
+
+```sh
+GOPRIVATE=github.com/tensoli go get github.com/tensoli/hdf5@main
+```
+
+Import `"github.com/tensoli/hdf5"` and use the `hdf5` package:
 
 ```go
 src := hdf5.Source{Reader: f, Size: uint64(info.Size()), Limit: 8 << 20}
