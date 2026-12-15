@@ -113,8 +113,11 @@ Build the producer with `h5cc` and pass a fresh output filename.
 Run `CGO_ENABLED=0 go test -count=1 -v ./internal/format -run TestNetCDFReference`
 with `ncgen`, `ncdump` and `h5dump` on `PATH`. See the
 [baseline and gaps](../compatibility.md#netcdf-4). The test generates fresh
-originals without repacking. All ten cases run when tools are available;
-missing tools are reported as skips.
+originals without repacking. All ten input cases run when tools are available.
+Use `-run TestNetCDFRewrite` to rebuild each tree with the generic writer,
+compare with `h5diff`, and compare `ncdump -k`, logical CDL and `ncdump -s`
+using a common output name. Missing tools and two [explicit empty fill
+differences](../compatibility.md#netcdf-4) are reported as skips.
 
 The [CDL inputs](netcdf/) use `ncgen -k nc7` for `classic` and `-k nc4`
 for the enhanced model. [Generated cases](../internal/format/netcdf_test.go)

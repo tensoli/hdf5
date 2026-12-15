@@ -12,6 +12,22 @@ import (
 )
 
 // Keep the producer and its conventions entirely in the reference tests.
+var netCDFCases = []struct {
+	name  string
+	paths []string
+}{
+	{"classic", []string{"/sample", "/t", "/label", "/gain"}},
+	{"groups", []string{"/run/label", "/run/nested/signal"}},
+	{"numeric", []string{"/i8", "/u8", "/i16", "/u16", "/i32", "/u32", "/i64", "/u64", "/f32", "/f64"}},
+	{"unlimited", []string{"/grid"}},
+	{"sparse", []string{"/tiled", "/contiguous"}},
+	{"vlen", []string{"/data_values"}},
+	{"types", []string{"/item"}},
+	{"dense", []string{"/value"}},
+	{"large", []string{"/value"}},
+	{"links", []string{"/value"}},
+}
+
 func netCDFFile(t *testing.T, name string) string {
 	t.Helper()
 	kind := "nc4"
@@ -53,21 +69,7 @@ func netCDFModelFile(t *testing.T, name, kind string) string {
 }
 
 func TestNetCDFReference(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		paths []string
-	}{
-		{"classic", []string{"/sample", "/t", "/label", "/gain"}},
-		{"groups", []string{"/run/label", "/run/nested/signal"}},
-		{"numeric", []string{"/i8", "/u8", "/i16", "/u16", "/i32", "/u32", "/i64", "/u64", "/f32", "/f64"}},
-		{"unlimited", []string{"/grid"}},
-		{"sparse", []string{"/tiled", "/contiguous"}},
-		{"vlen", []string{"/data_values"}},
-		{"types", []string{"/item"}},
-		{"dense", []string{"/value"}},
-		{"large", []string{"/value"}},
-		{"links", []string{"/value"}},
-	} {
+	for _, tc := range netCDFCases {
 		t.Run(tc.name, func(t *testing.T) {
 			file := netCDFFile(t, tc.name)
 			referenceTool(t, "ncdump", "-s", file)
@@ -214,6 +216,100 @@ func TestNetCDFReference(t *testing.T) {
 						t.Errorf("%s: got %x, want %x (%v)", path, got, want, err)
 					}
 				})
+			}
+		})
+	}
+}
+
+// These small fixtures are hard-link trees. Rebuild from generic HDF5
+// metadata and logical values, including reference paths rather than file
+// addresses. No producer-specific attributes are synthesized.
+func TestNetCDFRewrite(t *testing.T) {
+	for _, tc := range netCDFCases {
+		t.Run(tc.name, func(t *testing.T) {
+			original := netCDFFile(t, tc.name)
+			m, src := inspectFile(t, original), sourceFile(t, original)
+			var copyNode func(string, *Object) *Node
+			copyNode = func(path string, o *Object) *Node {
+				n := &Node{Children: map[string]*Node{}, Attrs: map[string]*Values{}, linkOrder: o.LinkOrder, attrOrder: o.AttributeOrder}
+				for key, link := range o.Links {
+					if link.Address == Undefined {
+						t.Fatalf("%s/%s: expected hard link", path, key)
+					}
+					n.Children[key] = copyNode(strings.TrimSuffix(path, "/")+"/"+key, m.Objects[link.Address])
+				}
+				for key := range o.Attributes {
+					v, err := m.ReadAttribute(src, path, key, 8<<20)
+					if err != nil {
+						t.Fatal(err)
+					}
+					n.Attrs[key] = v
+				}
+				if o.Datatype != nil {
+					dt := *o.Datatype
+					dt.Committed = ""
+					n.Datatype = &dt
+				}
+				if ds := o.Dataset; ds != nil {
+					v, err := m.Read(src, path, nil, 8<<20)
+					if err != nil {
+						t.Fatal(err)
+					}
+					n.Data, n.Chunks = v, ds.Chunks
+					if !HasHeap(v.Type) {
+						n.Fill = m.fills[ds].value
+					}
+					for i, x := range ds.Space.Max {
+						if x == Undefined {
+							n.Unlimited |= 1 << i
+						}
+					}
+					for _, f := range ds.Filters {
+						switch f.ID {
+						case 1:
+							level := int(f.Parameters[0])
+							n.Deflate = &level
+						case 2:
+							n.Shuffle = true
+						case 3:
+							n.Fletcher32 = true
+						default:
+							t.Fatal(path, f)
+						}
+					}
+				}
+				return n
+			}
+			dst := writeTestFile(t, copyNode("/", m.Objects[m.Root]))
+			referenceTool(t, "h5diff", "-q", original, dst)
+			for _, args := range [][]string{{"-k"}, {"-n", "corpus"}, {"-n", "corpus", "-s"}} {
+				want := referenceTool(t, "ncdump", append(args, original)...)
+				got := referenceTool(t, "ncdump", append(args, dst)...)
+				// The original uses a v2 superblock; the writer emits v3.
+				want = bytes.Replace(want, []byte(":_SuperblockVersion = 2 ;"), []byte(":_SuperblockVersion = 3 ;"), 1)
+				if slices.Contains(args, "-s") {
+					// The writer cannot yet express explicit empty heap fills.
+					// Permit only the corresponding storage annotation, never
+					// differences in the ordinary CDL or in other variables.
+					var annotation string
+					switch tc.name {
+					case "groups":
+						annotation = "  \t\tlabel:_NoFill = \"true\" ;\n"
+					case "vlen":
+						annotation = "\t\tdata_values:_NoFill = \"true\" ;\n"
+					}
+					if annotation != "" && !bytes.Equal(got, want) && bytes.Equal(bytes.Replace(got, []byte(annotation), nil, 1), want) {
+						t.Run("explicit-fill", func(t *testing.T) { t.Skipf("empty heap fill not preserved: %s", strings.TrimSpace(annotation)) })
+						continue
+					}
+				}
+				if !bytes.Equal(want, got) {
+					i := 0
+					for i < min(len(got), len(want)) && got[i] == want[i] {
+						i++
+					}
+					t.Errorf("ncdump %v differs at %d: got %.160s, want %.160s", args, i, got[i:], want[i:])
+				}
 			}
 		})
 	}

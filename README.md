@@ -141,7 +141,10 @@ two copies with rewritten superblock versions and checksums and compares
 all six originals with files recreated by the Go writer. The recording tests
 also replay TIS profile raw data and TUP boundary scans across three flushes,
 checking each published prefix with `h5dump` and final data with `h5diff`. Use
-`go test -v ./...` to see skipped reference checks.
+`go test -v ./...` to see skipped reference checks. The [NetCDF-4
+corpus](compatibility.md#netcdf-4) also checks both models with `ncgen`,
+`ncdump` and HDF5 tools, including complete logical comparisons after
+rewriting all ten files.
 
 ## Shared schemas
 

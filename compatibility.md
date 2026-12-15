@@ -29,8 +29,15 @@ uses compound records containing references. The classic case resolves
 For both models `ncdump` verifies the format,
 dimensions, axis associations, integer types and coordinate and matrix
 values of a [small Go-created file](scales_test.go) and [filtered matrices
-with one and two unlimited axes](internal/format/indexes_test.go). This does not establish
-general writer coverage for the corpus.
+with one and two unlimited axes](internal/format/indexes_test.go).
+
+All ten [corpus rewrites](testdata/README.md#netcdf-4) matched the original
+model and complete logical `ncdump` output and passed `h5diff`. The writer
+emits superblock v3 rather than v2. After accounting for that version,
+`ncdump -s` matched eight files. Two explicit empty fills are not preserved:
+`/run/label` in `groups` and `/data_values` in `vlen` report `_NoFill`
+on rewrite. The stored values match; this does not verify equivalent
+behavior for future unwritten elements.
 
 ## Metadata reader
 
