@@ -32,6 +32,21 @@ limits metadata reads to 64 MiB, path depth to 128, projected objects and
 attributes to one million, and scalar dataset strings to 1 MiB. It does not
 decode arbitrary array elements or verify payload integrity.
 
+## Opaque values
+
+```yaml
+dtype: {type: opaque, size: 2, tag: token}
+shape: [N]
+```
+
+Provide `size` in bytes when creating a type from the schema. `tag` is
+optional and may contain up to 248 bytes without NUL. For validation,
+`dtype: opaque` accepts any width and tag. Omitted constraints are ignored;
+`tag: ""` requires an empty tag. Supply `Values.Raw` in element order.
+Opaque types also work in compound fields and named definitions.
+Schema-generated compounds pack fields in sorted name order; enum members
+are emitted in sorted name order.
+
 ## Committed datatypes
 
 ```yaml

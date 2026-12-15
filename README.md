@@ -30,6 +30,8 @@ to preserve order when writing. Use keyed `Object`, `Datatype` and `Inputs` lite
 `Object.Datatype` identifies a [named datatype](schema.md#committed-datatypes).
 `Datatype.Committed` gives its absolute path on the definition and on
 datasets and attributes that share it. Inline types have an empty path.
+For [opaque values](schema.md#opaque-values), `Datatype.Size` is the byte
+width, `Datatype.Tag` holds the tag and `Values.Raw` contains packed bytes.
 Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
 Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.

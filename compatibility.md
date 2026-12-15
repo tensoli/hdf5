@@ -92,7 +92,7 @@ unselected chunk.
 
 The writer emits standard v3 superblocks, v2 object headers, compact or
 dense hard, soft and external links and attributes, little- or big-endian
-numerical data, packed compounds, enums, arrays, fixed and variable strings
+numerical data, packed compounds, enums, tagged opaque values, arrays, fixed and variable strings
 and typed variable-length sequences. Variable-length compound fields require
 zero-initialized records. It supports
 contiguous data and [multidimensional tiles](schema.md#multidimensional-chunks), including decimal scale-offset

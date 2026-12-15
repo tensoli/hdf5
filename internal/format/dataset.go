@@ -12,6 +12,7 @@ type Dataspace struct {
 
 type Datatype struct {
 	Committed                 string // first hard-link path of a named type; empty for inline types
+	Tag                       string // opaque type tag without alignment padding
 	Class                     string
 	Size                      uint64
 	BigEndian, Variable, UTF8 bool
@@ -132,7 +133,15 @@ func (d *decoder) datatype(depth int) Datatype {
 		t.UTF8 = flags&16 != 0
 	case 5:
 		t.Class = "opaque"
-		d.take(flags & 255)
+		if flags > MaxOpaqueTag || flags%8 != 0 {
+			d.fail("opaque tag length", ErrInvalid)
+			break
+		}
+		tag := bytes.TrimRight(d.take(flags), "\x00")
+		if bytes.IndexByte(tag, 0) >= 0 {
+			d.fail("opaque tag padding", ErrInvalid)
+		}
+		t.Tag = string(tag)
 	case 6:
 		t.Class = "compound"
 		if v < 3 {

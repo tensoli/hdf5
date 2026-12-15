@@ -77,6 +77,12 @@ the VLEN attribute with `h5dump -a /axes`. A whole-file dump with HDF5
 It dereferences each edge once and compares object tokens, including
 hard-link aliases. The NetCDF classic case supplies independent reader input.
 
+## Opaque values
+
+`TestOpaque` checks a named two-byte type with `ncdump`, compares the
+tag and payload with `h5dump`, then reads an independent `h5repack -L`
+rewrite. `TestOpaqueFields` covers compound fields and tag boundaries.
+
 ## Committed datatypes
 
 `TestCommitted` checks a Go-created named VLEN type with `ncdump` and

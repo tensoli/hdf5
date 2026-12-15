@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -14,6 +15,8 @@ import (
 
 // datatype describes both an observed type and a (possibly partial) constraint.
 type datatype struct {
+	size          uint64
+	tag           *string
 	committed     string
 	name, charset string
 	length        int64 // -1: variable; 0: unconstrained
@@ -31,6 +34,9 @@ func (t *datatype) scalar() bool {
 func readType(dt format.Datatype) *datatype {
 	t := &datatype{name: dt.Class, committed: dt.Committed}
 	switch t.name {
+	case "opaque":
+		t.size = dt.Size
+		t.tag = &dt.Tag
 	case "int", "uint", "float":
 		t.name += strconv.FormatUint(dt.Size*8, 10)
 	case "string":
@@ -101,6 +107,18 @@ func inlineType(raw any) (*datatype, error) {
 	for key, v := range obj {
 		switch {
 		case key == "type":
+		case key == "size" && name == "opaque":
+			n, err := unsignedNumber(v)
+			if err != nil || n == 0 || n > math.MaxUint32 {
+				return nil, errors.New("opaque size must be a positive 32-bit byte count")
+			}
+			t.size = n
+		case key == "tag" && name == "opaque":
+			tag, ok := v.(string)
+			if !ok || len(tag) > format.MaxOpaqueTag || strings.ContainsRune(tag, 0) {
+				return nil, fmt.Errorf("expected opaque tag of at most %d bytes without NUL", format.MaxOpaqueTag)
+			}
+			t.tag = &tag
 		case key == "base" && (name == "vlen" || name == "array" || name == "enum"):
 			base, err := inlineType(v)
 			if err != nil {
@@ -194,6 +212,12 @@ func (t *datatype) check(got *datatype) error {
 		if err := t.base.check(got.base); err != nil {
 			return fmt.Errorf("base: %w", err)
 		}
+	}
+	if t.size != 0 && t.size != got.size {
+		return fmt.Errorf("expected opaque size %d, found %d", t.size, got.size)
+	}
+	if t.tag != nil && (got.tag == nil || *t.tag != *got.tag) {
+		return fmt.Errorf("expected opaque tag %q", *t.tag)
 	}
 	if t.shape != nil && !slices.Equal(t.shape, got.shape) {
 		return fmt.Errorf("expected array datatype shape %v, found %v", t.shape, got.shape)

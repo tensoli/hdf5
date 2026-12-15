@@ -282,7 +282,13 @@ func CheckType(t Datatype) error {
 	return err
 }
 
+// The padded tag length must fit in one byte and be a multiple of eight.
+const MaxOpaqueTag = 248
+
 func encodeType(t Datatype, depth int) (encoder, error) {
+	if t.Tag != "" && t.Class != "opaque" {
+		return nil, ErrInvalid
+	}
 	if depth > 0 && t.Committed != "" {
 		return nil, ErrUnsupported
 	}
@@ -294,6 +300,15 @@ func encodeType(t Datatype, depth int) (encoder, error) {
 	}
 	var b encoder
 	switch t.Class {
+	case "opaque":
+		if len(t.Tag) > MaxOpaqueTag || strings.ContainsRune(t.Tag, 0) {
+			return nil, ErrInvalid
+		}
+		n := (len(t.Tag) + 7) &^ 7
+		b = encoder{0x15, byte(n), 0, 0}
+		b.u32(t.Size)
+		b = append(b, t.Tag...)
+		b = append(b, make([]byte, n-len(t.Tag))...)
 	case "reference":
 		if t.Size != 8 {
 			return nil, ErrUnsupported

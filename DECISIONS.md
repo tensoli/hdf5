@@ -1,5 +1,11 @@
 # HDF5 decisions
 
+## 2026-12-15 — Opaque types and implicit ordering (accepted)
+
+Expose opaque byte width and tag. Keep schema-generated compound layout
+and enum ordering implicit: deterministic name order requires no extra
+offset or ordering settings. See [opaque values](schema.md#opaque-values).
+
 ## 2026-12-15 — Committed datatypes (accepted)
 
 Expose named objects through `Object.Datatype` and retain the resolved

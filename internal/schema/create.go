@@ -139,6 +139,14 @@ func resolve(axes []axis, dims map[string]uint64) ([]uint64, error) {
 func concrete(t *datatype) (format.Datatype, error) {
 	dt := format.Datatype{Class: t.name}
 	switch t.name {
+	case "opaque":
+		if t.size == 0 {
+			return dt, errors.New("opaque creation requires size")
+		}
+		dt.Size = t.size
+		if t.tag != nil {
+			dt.Tag = *t.tag
+		}
 	case "reference":
 		dt.Size = 8
 	case "string":
