@@ -22,6 +22,7 @@ type Object struct {
 	Links      map[string]Link // non-nil for groups
 	Attributes map[string]Attribute
 	Dataset    *Dataset
+	Datatype   *Datatype // non-nil for a named datatype
 	// Local names in creation order, nil for untracked collections.
 	LinkOrder, AttributeOrder []string
 }
@@ -36,6 +37,7 @@ type reader struct {
 	Metadata
 	remaining uint64
 	heaps     map[uint64]map[uint64][]byte
+	pending   []func() error
 }
 
 // decoder keeps the first field error. Subsequent operations are inert.
@@ -117,6 +119,10 @@ func Check(src Source) error {
 	if root.Links == nil {
 		return &Error{"/", r.Base + r.Root, "root group", ErrInvalid}
 	}
+	if len(r.pending) != 0 {
+		_, err := Inspect(src, r.remaining)
+		return err
+	}
 	return nil
 }
 
@@ -135,7 +141,34 @@ func Inspect(src Source, budget uint64) (*Metadata, error) {
 	if r.Objects[r.Root].Links == nil {
 		return nil, &Error{"/", r.Base + r.Root, "root group", ErrInvalid}
 	}
+	for _, resolve := range r.pending {
+		if err := resolve(); err != nil {
+			return nil, err
+		}
+	}
 	return &r.Metadata, nil
+}
+
+// Shared datatype messages address an object header, not a path. Wait for
+// hard-link traversal so forward references and aliases resolve identically.
+func (r *reader) sharedType(d *decoder, apply func(Datatype) error) {
+	path, off := d.Path, d.Offset
+	version, kind := d.uint(1), d.uint(1)
+	if (version != 2 && version != 3) || kind != 2 {
+		d.fail("shared datatype encoding", ErrUnsupported)
+		return
+	}
+	addr := d.uint(8)
+	if d.err != nil {
+		return
+	}
+	r.pending = append(r.pending, func() error {
+		o := r.Objects[addr]
+		if o == nil || o.Datatype == nil {
+			return &Error{path, off, "committed datatype target", ErrInvalid}
+		}
+		return apply(*o.Datatype)
+	})
 }
 
 func (r *reader) superblock() error {
@@ -169,7 +202,7 @@ func (r *reader) superblock() error {
 	d.checksum()
 	d.take(12)
 	base := d.uint(8)
-	d.uint(8) // superblock extension; no shared messages supported
+	d.uint(8) // superblock extension; no shared message tables supported
 	end := d.uint(8)
 	r.Root = d.uint(8)
 	if d.err != nil {
@@ -214,6 +247,7 @@ func (r *reader) visit(path string, addr uint64, depth int) error {
 }
 
 func (r *reader) header(path string, addr uint64, o *Object) error {
+	var shared *decoder
 	d := r.block(path, addr, 6)
 	d.expect("OHDR")
 	if d.uint(1) != 2 {
@@ -273,7 +307,7 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 			if m.err != nil {
 				return m.err
 			}
-			if opts&2 != 0 {
+			if opts&2 != 0 && id != 3 {
 				m.fail("shared object message", ErrUnsupported)
 			}
 			switch id {
@@ -297,7 +331,11 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 				if o.Dataset == nil {
 					o.Dataset = new(Dataset)
 				}
-				o.Dataset.message(&m, id)
+				if id == 3 && opts&2 != 0 {
+					shared = &m
+				} else {
+					o.Dataset.message(&m, id)
+				}
 			case 2, 21:
 				if id == 2 {
 					o.group()
@@ -344,21 +382,39 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 	if (o.Links == nil) == (o.Dataset == nil) {
 		return &Error{path, r.Base + addr, "object kind", ErrInvalid}
 	}
+	if seenMsg[3] && !seenMsg[1] && !seenMsg[8] && !seenMsg[4] && !seenMsg[5] && !seenMsg[11] && shared == nil {
+		t := o.Dataset.Type
+		o.Datatype = &t
+		o.Datatype.Committed = path
+		o.Dataset = nil
+	}
 	if ds := o.Dataset; ds != nil {
 		if !seenMsg[1] || !seenMsg[3] || !seenMsg[8] {
 			return &Error{path, r.Base + addr, "missing dataset message", ErrInvalid}
 		}
-		if err := ds.validate(); err != nil {
-			return &Error{path, r.Base + addr, "dataset layout", err}
+		validate := func(t Datatype) error {
+			ds.Type = t
+			if err := ds.validate(); err != nil {
+				return &Error{path, r.Base + addr, "dataset layout", err}
+			}
+			if fill.value != nil || fill.disabled {
+				if fill.value != nil && uint64(len(fill.value)) != ds.Type.Size {
+					return &Error{path, r.Base + addr, "fill element size", ErrInvalid}
+				}
+				if r.fills == nil {
+					r.fills = make(map[*Dataset]fillValue)
+				}
+				r.fills[ds] = fill
+			}
+			return nil
 		}
-		if fill.value != nil || fill.disabled {
-			if fill.value != nil && uint64(len(fill.value)) != ds.Type.Size {
-				return &Error{path, r.Base + addr, "fill element size", ErrInvalid}
+		if shared != nil {
+			r.sharedType(shared, validate)
+			if shared.err != nil {
+				return shared.err
 			}
-			if r.fills == nil {
-				r.fills = make(map[*Dataset]fillValue)
-			}
-			r.fills[ds] = fill
+		} else if err := validate(ds.Type); err != nil {
+			return err
 		}
 	}
 	var err error

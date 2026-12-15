@@ -18,15 +18,15 @@ superblock v2. These are reader observations, not writer acceptance.
 | numeric | Reads all integer widths, float32/64, including big-endian int16 and float64. |
 | unlimited | Reads `[2,3]` with both maxima unlimited. The original uses a v1 chunk tree. Rechunked copies use V2 trees with and without deflate. |
 | sparse | Reads unallocated contiguous float32 and chunked int32 data with explicit fill values. |
-| vlen, types | Committed types are misclassified as incomplete datasets before value decoding. |
+| vlen | Reads the named sequence type and inline dataset and attribute copies, including sequence boundaries and signed values. |
+| types | Reads named enum, opaque and compound definitions and the inline nested compound payload. |
 | dense, large | Reads all 256 integer attributes and a 70,000-byte text attribute in a huge heap object. |
 | links | Resolves all 257 links through an indirect heap and multilevel name index. |
 
 `DIMENSION_LIST` uses variable-length object references; `REFERENCE_LIST`
 uses compound records containing references. The classic case resolves
 `/sample` to `/t` and `/x` and checks the reverse reference from `/t`.
-[Anonymous VLENs](testdata/README.md#variable-length-sequences) work independently
-of the named type limitation. For both models `ncdump` verifies the format,
+For both models `ncdump` verifies the format,
 dimensions, axis associations, integer types and coordinate and matrix
 values of a [small Go-created file](scales_test.go) and [filtered matrices
 with one and two unlimited axes](internal/format/indexes_test.go). This does not establish
@@ -50,7 +50,9 @@ eight-byte IDs respectively. The reader follows indirect blocks, managed
 objects and indirectly indexed huge objects. V2 name indexes include both
 internal and leaf records. Tracked creation order is read from compact
 messages or dense entries and checked against any creation-order index.
-Filtered heaps, shared messages, legacy object headers and virtual datasets
+Shared datatype messages resolve by object address after hard-link traversal.
+The target must have a local hard-link path. Filtered heaps, shared message
+tables, other shared message kinds, legacy object headers and virtual datasets
 are unsupported. Per-block and aggregate byte limits, graph depth and
 continuation counts bound traversal.
 

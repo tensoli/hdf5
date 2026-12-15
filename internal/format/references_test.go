@@ -9,6 +9,43 @@ import (
 	"testing"
 )
 
+func TestCommittedTarget(t *testing.T) {
+	dt := Datatype{Class: "int", Size: 4}
+	v := &Values{Type: dt, Raw: make([]byte, 4)}
+	root := &Node{Children: map[string]*Node{"x": {Data: v}, "type": {Datatype: &dt}}}
+	for _, p := range []string{"/missing", "/x", "/"} {
+		v.Type.Committed = p
+		if _, err := Write(noWrite{t}, root); !errors.Is(err, ErrInvalid) {
+			t.Fatal(p, err)
+		}
+	}
+	v.Type.Committed = "/type"
+	v.Type.Class = "uint"
+	if _, err := Write(noWrite{t}, root); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	v.Type.Class = "int"
+	file := writeTestFile(t, root)
+	m := inspectFile(t, file)
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := m.Objects[m.Root].Links["x"].Address
+	end := start + 10 + uint64(binary.LittleEndian.Uint32(b[start+6:]))
+	pos := bytes.Index(b[start:end], []byte{3, 10, 0, 3, 3, 2})
+	if pos < 0 {
+		t.Fatal("missing shared datatype")
+	}
+	binary.LittleEndian.PutUint64(b[int(start)+pos+6:], m.Root)
+	binary.LittleEndian.PutUint32(b[end:], Checksum(b[start:end]))
+	_, err = Inspect(Source{Reader: bytes.NewReader(b), Size: uint64(len(b)), Limit: 1 << 20}, 1<<20)
+	var at *Error
+	if !errors.Is(err, ErrInvalid) || !errors.As(err, &at) || at.Path != "/x" || at.Offset != start+uint64(pos)+4 {
+		t.Fatal(err)
+	}
+}
+
 func TestReferenceMembers(t *testing.T) {
 	ref := Datatype{Class: "reference", Size: 8}
 	array := Datatype{Class: "array", Base: &ref, Shape: []uint64{2}, Size: 16}

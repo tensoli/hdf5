@@ -49,7 +49,7 @@ func (r *reader) readAttribute(path, name string) (*Values, error) {
 
 func (r *reader) attribute(d *decoder, o *Object) (name string) {
 	v, flags := d.uint(1), d.uint(1)
-	if v < 1 || v > 3 || flags != 0 {
+	if v < 1 || v > 3 || flags > 1 || v == 1 && flags != 0 {
 		d.fail("attribute version or shared fields", ErrUnsupported)
 		return
 	}
@@ -72,9 +72,27 @@ func (r *reader) attribute(d *decoder, o *Object) (name string) {
 		d.fail("attribute name", ErrInvalid)
 	}
 	typ, space := field(typeLen), field(spaceLen)
-	a := Attribute{Type: typ.datatype(0), Space: space.space()}
-	d.absorb(typ.err)
+	a := Attribute{Space: space.space()}
 	d.absorb(space.err)
+	if flags == 1 && d.err == nil {
+		o.Attributes[name] = a
+		payload := *d
+		d.take(uint64(len(d.Data)))
+		r.sharedType(&typ, func(t Datatype) error {
+			a.Type = t
+			r.attributeData(&payload, o, name, a)
+			return payload.err
+		})
+		d.absorb(typ.err)
+		return
+	}
+	a.Type = typ.datatype(0)
+	d.absorb(typ.err)
+	r.attributeData(d, o, name, a)
+	return name
+}
+
+func (r *reader) attributeData(d *decoder, o *Object, name string, a Attribute) {
 	if d.err != nil {
 		return
 	}
@@ -110,7 +128,6 @@ func (r *reader) attribute(d *decoder, o *Object) (name string) {
 		}
 	}
 	o.Attributes[name] = a
-	return name
 }
 
 func (t Datatype) text(value []byte) (string, error) {

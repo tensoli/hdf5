@@ -3,7 +3,6 @@ package format
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,18 +75,32 @@ func TestNetCDFReference(t *testing.T) {
 			src := sourceFile(t, file)
 			m, err := Inspect(src, 8<<20)
 			if err != nil {
-				var e *Error
-				if errors.As(err, &e) {
-					switch tc.name {
-					case "vlen", "types":
-						if e.Op == "missing dataset message" && slices.Contains([]string{"/series", "/record", "/point", "/state", "/token"}, e.Path) {
-							t.Skipf("committed datatype: %v", err)
-						}
-					}
-				}
 				t.Fatal(err)
 			}
 			switch tc.name {
+			case "vlen", "types":
+				types := map[string]string{"/series": "vlen"}
+				if tc.name == "types" {
+					types = map[string]string{"/point": "compound", "/record": "compound", "/state": "enum", "/token": "opaque"}
+				}
+				for p, class := range types {
+					dt := at(t, m, p).Datatype
+					if dt == nil || dt.Committed != p || dt.Class != class {
+						t.Fatal(p, dt)
+					}
+				}
+				if at(t, m, tc.paths[0]).Dataset.Type.Committed != "" {
+					t.Fatal("inline copy reported as committed")
+				}
+				if tc.name == "vlen" {
+					a, err := m.ReadAttribute(src, "/data_values", "example", 1<<20)
+					if err != nil || len(a.Sequences) != 1 {
+						t.Fatal(a, err)
+					}
+					if x, err := Numbers[int32](&a.Sequences[0]); err != nil || !slices.Equal(x, []int32{1, 2}) {
+						t.Fatal(x, err)
+					}
+				}
 			case "classic":
 				budget := uint64(1 << 20)
 				scales, err := m.DimensionScales(src, "/sample", &budget)
@@ -184,8 +197,21 @@ func TestNetCDFReference(t *testing.T) {
 					out := filepath.Join(t.TempDir(), "payload")
 					referenceTool(t, "h5dump", "-d", path, "-b", "FILE", "-o", out, file)
 					want, err := os.ReadFile(out)
-					if err != nil || !bytes.Equal(v.Raw, want) {
-						t.Errorf("%s: got %x, want %x (%v)", path, v.Raw, want, err)
+					got := v.Raw
+					if path == "/data_values" {
+						if len(v.Sequences) != 2 {
+							t.Fatal(v)
+						}
+						got = nil
+						for i, expected := range [][]int32{{7, -8, 9}, {42}} {
+							if x, e := Numbers[int32](&v.Sequences[i]); e != nil || !slices.Equal(x, expected) {
+								t.Fatal(x, e)
+							}
+							got = append(got, v.Sequences[i].Raw...)
+						}
+					}
+					if err != nil || !bytes.Equal(got, want) {
+						t.Errorf("%s: got %x, want %x (%v)", path, got, want, err)
 					}
 				})
 			}

@@ -13,11 +13,11 @@ Use `required` for mandatory children. The HDF5 validation keywords are:
 
 | Keyword | Meaning |
 | --- | --- |
-| `kind` | `group`, `dataset` or `attribute` |
+| `kind` | `group`, `dataset`, `datatype` or `attribute` |
 | `dtype` | Physical type, independent of JSON `type`. Supports numeric classes and widths, string length and charset, nested compound fields, enums, arrays and variable-length elements. |
 | `shape` | `null` for null space, `[]` for scalar, `[0]` for empty vector. Axes can be fixed, `"*"`, named or offset, e.g. `"N+1"`. |
 | `dimensions` | Numeric constraints on named extents. Declared names are inherited until shadowed; implicit names are local to the containing group. |
-| `attributes` | Separate schema over the group's or dataset's native attribute names. |
+| `attributes` | Separate schema over native attributes on groups, datasets or named types. |
 | `scale` | Mark a dataset as a dimension scale and specify its name. |
 | `axes` | Ordered axis labels and attached scale paths, one mapping per dimension. |
 
@@ -31,6 +31,30 @@ The [format limits](compatibility.md#metadata-reader) apply. Validation
 limits metadata reads to 64 MiB, path depth to 128, projected objects and
 attributes to one million, and scalar dataset strings to 1 MiB. It does not
 decode arbitrary array elements or verify payload integrity.
+
+## Committed datatypes
+
+```yaml
+required: [series, measurements]
+properties:
+  series:
+    kind: datatype
+    dtype: {type: vlen, base: int32}
+  measurements:
+    dtype: {committed: /series}
+    shape: [N]
+```
+
+For `Create`, require the named object and give it a concrete inline
+type without a shape. Use `committed` as the entire dataset or attribute
+`dtype`. Supplied `Values.Type` must match the resolved physical type;
+the schema supplies the path. Recording snapshots relocate object headers,
+so named types and references to them require `Create`.
+
+`Inspect` exposes the resolved type and its first absolute hard-link path
+in sorted traversal. A `committed` constraint checks object identity:
+hard aliases match; independent definitions and inline copies do not.
+An ordinary structural `dtype` constraint accepts either representation.
 
 ## Creation
 

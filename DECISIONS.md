@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Committed datatypes (accepted)
+
+Expose named objects through `Object.Datatype` and retain the resolved
+structure plus `Datatype.Committed` on uses. Support explicit identity
+constraints for datasets and attributes because equal inline copies do
+not share an object. Reuse hard-link traversal and address reservation.
+See [schema](schema.md#committed-datatypes).
+
 ## 2026-12-15 — Multiple unlimited schema dimensions (accepted)
 
 Extend `storage.unlimited` to select multiple named axes in any order.

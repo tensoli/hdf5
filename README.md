@@ -26,7 +26,10 @@ It switches links and attributes independently to dense storage on the
 ninth entry or when an entry exceeds the compact message size limit.
 `Object.LinkOrder` and `Object.AttributeOrder` list local names in creation
 order, or `nil` when untracked. Set the corresponding [input maps](schema.md#creation-order)
-to preserve order when writing. Use keyed `Object` and `Inputs` literals.
+to preserve order when writing. Use keyed `Object`, `Datatype` and `Inputs` literals.
+`Object.Datatype` identifies a [named datatype](schema.md#committed-datatypes).
+`Datatype.Committed` gives its absolute path on the definition and on
+datasets and attributes that share it. Inline types have an empty path.
 Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
 Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.

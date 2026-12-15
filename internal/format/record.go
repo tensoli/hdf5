@@ -58,6 +58,9 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 	}
 	// Recording writes fresh object headers at each flush. A stored address
 	// could otherwise refer to an obsolete snapshot.
+	if node.Datatype != nil || node.Data != nil && node.Data.Type.Committed != "" {
+		return fmt.Errorf("%s: committed types require Create: %w", path, ErrUnsupported)
+	}
 	if node.Data != nil && HasReferences(node.Data.Type) {
 		return fmt.Errorf("%s: references require Create: %w", path, ErrUnsupported)
 	}
@@ -65,7 +68,7 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 		if v == nil {
 			return ErrInvalid
 		}
-		if HasReferences(v.Type) {
+		if v.Type.Committed != "" || HasReferences(v.Type) {
 			return fmt.Errorf("%s/@%s: references require Create: %w", strings.TrimSuffix(path, "/"), name, ErrUnsupported)
 		}
 	}
@@ -175,7 +178,7 @@ func (rec *Recording) SetAttributes(n *Node, attrs map[string]*Values) error {
 		if !validName(name) || v == nil {
 			return ErrInvalid
 		}
-		if HasReferences(v.Type) {
+		if v.Type.Committed != "" || HasReferences(v.Type) {
 			return ErrUnsupported
 		}
 	}

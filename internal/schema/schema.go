@@ -28,6 +28,7 @@ type object struct {
 	children    map[string]*object
 	shapeErrors map[*constraint]error
 	checkScales func(string, *format.DimensionScales) error
+	lookup      func(string) (*format.Object, error)
 }
 
 const attributePath = "\x00" // impossible in a native HDF5 name
@@ -203,7 +204,7 @@ func (s *Schema) compile(ctx *js.CompilerContext, m map[string]any) (js.SchemaEx
 			}
 		case "kind":
 			c.kind, _ = v.(string)
-			if c.kind != "group" && c.kind != "dataset" && c.kind != "attribute" {
+			if c.kind != "group" && c.kind != "dataset" && c.kind != "attribute" && c.kind != "datatype" {
 				return nil, fmt.Errorf("invalid HDF5 kind %v", v)
 			}
 		case "dtype":
@@ -266,6 +267,9 @@ func (s *Schema) compile(ctx *js.CompilerContext, m map[string]any) (js.SchemaEx
 			}
 		}
 	}
+	if c.kind == "datatype" && (c.hasShape || c.scales != nil || c.dtype != nil && c.dtype.committed != "") {
+		return nil, errors.New("named types require an inline definition without shape or scales")
+	}
 	if c.kind == "" && c.dtype == nil && !c.hasShape && c.scales == nil && c.attributes == nil && c.dimensions == nil && c.minItems == nil && c.maxItems == nil {
 		return nil, nil
 	}
@@ -304,7 +308,15 @@ func (c *constraint) Validate(ctx *js.ValidatorContext, _ any) {
 		}
 	}
 	if c.dtype != nil {
-		if err := c.dtype.check(o.dtype); err != nil {
+		if p := c.dtype.committed; p != "" {
+			var target *format.Object
+			if lookup := c.owner.root.lookup; lookup != nil {
+				target, _ = lookup(p)
+			}
+			if target == nil || target.Datatype == nil || o.dtype == nil || o.dtype.committed != target.Datatype.Committed {
+				ctx.AddError(violation("expected committed datatype " + p))
+			}
+		} else if err := c.dtype.check(o.dtype); err != nil {
 			ctx.AddError(violation(err.Error()))
 		}
 	}

@@ -12,7 +12,7 @@ import (
 
 func (w *writer) dataset(msgs *messages, node *Node) error {
 	v := node.Data
-	t, err := encodeType(v.Type, 0)
+	t, err := w.typeMessage(v.Type)
 	if err != nil {
 		return err
 	}
@@ -32,7 +32,11 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 	if err := msgs.message(1, s); err != nil {
 		return err
 	}
-	if err := msgs.message(3, t); err != nil {
+	var flags byte
+	if v.Type.Committed != "" {
+		flags = 3
+	}
+	if err := msgs.flagged(3, flags, t); err != nil {
 		return err
 	}
 	chunked := len(node.Chunks) > 0

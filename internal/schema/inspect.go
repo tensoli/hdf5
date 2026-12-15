@@ -29,6 +29,14 @@ func inspect(src format.Source, scales bool) (*object, error) {
 	}
 	p := projection{src: src, meta: meta, active: make(map[*format.Object]bool), remaining: 1_000_000, scalars: make(map[*format.Dataset]any)}
 	root, err := p.visit("/", meta.Objects[meta.Root])
+	if err == nil {
+		for _, o := range meta.Objects {
+			if o.Datatype != nil {
+				root.lookup = meta.Lookup
+				break
+			}
+		}
+	}
 	if err == nil && scales {
 		budget := uint64(64 << 20)
 		root.checkScales = func(path string, want *format.DimensionScales) error {
@@ -64,6 +72,11 @@ func (p *projection) visit(path string, node *format.Object) (*object, error) {
 			}
 		}
 		o.attrs[key] = attr
+	}
+	if node.Datatype != nil {
+		o.kind = "datatype"
+		o.dtype = readType(*node.Datatype)
+		return o, nil
 	}
 	if ds := node.Dataset; ds != nil {
 		v := valueObject("dataset", ds.Type, ds.Space)

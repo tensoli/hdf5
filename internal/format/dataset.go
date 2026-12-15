@@ -11,6 +11,7 @@ type Dataspace struct {
 }
 
 type Datatype struct {
+	Committed                 string // first hard-link path of a named type; empty for inline types
 	Class                     string
 	Size                      uint64
 	BigEndian, Variable, UTF8 bool

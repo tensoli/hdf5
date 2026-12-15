@@ -85,7 +85,7 @@ func (c *creationOrder) checkIndex(r *reader, path string, addr uint64, attrs bo
 func (root *Node) SetOrder(orders map[string][]string, attrs bool) error {
 	for path, names := range orders {
 		n := root.concreteNode(path)
-		if n == nil || !attrs && n.Data != nil {
+		if n == nil || !attrs && (n.Data != nil || n.Datatype != nil) {
 			return fmt.Errorf("%s: invalid creation order target: %w", path, ErrInvalid)
 		}
 		if names == nil {

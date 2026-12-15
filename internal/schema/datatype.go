@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 // datatype describes both an observed type and a (possibly partial) constraint.
 type datatype struct {
+	committed     string
 	name, charset string
 	length        int64 // -1: variable; 0: unconstrained
 	base          *datatype
@@ -27,7 +29,7 @@ func (t *datatype) scalar() bool {
 }
 
 func readType(dt format.Datatype) *datatype {
-	t := &datatype{name: dt.Class}
+	t := &datatype{name: dt.Class, committed: dt.Committed}
 	switch t.name {
 	case "int", "uint", "float":
 		t.name += strconv.FormatUint(dt.Size*8, 10)
@@ -73,6 +75,18 @@ func unsignedNumber(raw any) (uint64, error) {
 }
 
 func parseType(raw any) (*datatype, error) {
+	if obj, ok := raw.(map[string]any); ok && len(obj) == 1 {
+		if p, ok := obj["committed"].(string); ok {
+			if !path.IsAbs(p) || p == "/" || path.Clean(p) != p || strings.ContainsRune(p, 0) || len(p) > 65536 {
+				return nil, errors.New("expected absolute committed datatype path")
+			}
+			return &datatype{committed: p}, nil
+		}
+	}
+	return inlineType(raw)
+}
+
+func inlineType(raw any) (*datatype, error) {
 	obj, _ := raw.(map[string]any)
 	name, _ := raw.(string)
 	if obj != nil {
@@ -88,7 +102,7 @@ func parseType(raw any) (*datatype, error) {
 		switch {
 		case key == "type":
 		case key == "base" && (name == "vlen" || name == "array" || name == "enum"):
-			base, err := parseType(v)
+			base, err := inlineType(v)
 			if err != nil {
 				return nil, err
 			}
@@ -115,7 +129,7 @@ func parseType(raw any) (*datatype, error) {
 			}
 			t.fields = map[string]*datatype{}
 			for k, val := range fields {
-				field, err := parseType(val)
+				field, err := inlineType(val)
 				if err != nil {
 					return nil, fmt.Errorf("field %q: %w", k, err)
 				}

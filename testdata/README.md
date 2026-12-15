@@ -77,6 +77,15 @@ the VLEN attribute with `h5dump -a /axes`. A whole-file dump with HDF5
 It dereferences each edge once and compares object tokens, including
 hard-link aliases. The NetCDF classic case supplies independent reader input.
 
+## Committed datatypes
+
+`TestCommitted` checks a Go-created named VLEN type with `ncdump` and
+[native HDF5](check-committed.c). The probe compares object tokens,
+reference counts and values for dataset and attribute uses, then writes a
+fresh V110-bound file with a shared integer type for the Go reader.
+`TestCommittedIdentity` distinguishes aliases from structurally equal
+types. `TestCommittedTarget` corrupts and reseals an object header.
+
 ## Variable-length sequences
 
 [`sequences.h5`](sequences.h5) was generated with the
@@ -91,8 +100,8 @@ Build the producer with `h5cc` and pass a fresh output filename.
 Run `CGO_ENABLED=0 go test -count=1 -v ./internal/format -run TestNetCDFReference`
 with `ncgen`, `ncdump` and `h5dump` on `PATH`. See the
 [baseline and gaps](../compatibility.md#netcdf-4). The test generates fresh
-originals without repacking. Missing tools and known unsupported cases are
-reported as skips, not verified support.
+originals without repacking. All ten cases run when tools are available;
+missing tools are reported as skips.
 
 The [CDL inputs](netcdf/) use `ncgen -k nc7` for `classic` and `-k nc4`
 for the enhanced model. [Generated cases](../internal/format/netcdf_test.go)

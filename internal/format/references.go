@@ -1,6 +1,7 @@
 package format
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"maps"
@@ -159,6 +160,24 @@ func (w *writer) reserveTarget(target *Node) error {
 }
 
 func (w *writer) reserveValues(v *Values, depth int) error {
+	if p := v.Type.Committed; p != "" {
+		target := w.root.referenceTarget(p)
+		if depth != 0 || target == nil || target.Datatype == nil {
+			return fmt.Errorf("committed type %q: %w", p, ErrInvalid)
+		}
+		got, err := encodeType(v.Type, 0)
+		if err != nil {
+			return err
+		}
+		want, err := encodeType(*target.Datatype, 0)
+		if err != nil || !bytes.Equal(got, want) {
+			return fmt.Errorf("type differs from %q: %w", p, ErrInvalid)
+		}
+		if err = w.reserveTarget(target); err != nil {
+			return err
+		}
+		w.typeUses[target]++
+	}
 	if depth > 32 {
 		return ErrLimit
 	}

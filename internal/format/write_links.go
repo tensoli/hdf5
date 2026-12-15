@@ -41,7 +41,7 @@ func (root *Node) AddLinks(links map[string]LinkTarget) error {
 	for p, l := range links {
 		name := path.Base(p)
 		parent := root.concreteNode(path.Dir(p))
-		if !path.IsAbs(p) || path.Clean(p) != p || !validName(name) || parent == nil || parent.Data != nil || parent.Children[name] != nil {
+		if !path.IsAbs(p) || path.Clean(p) != p || !validName(name) || parent == nil || parent.Data != nil || parent.Datatype != nil || parent.Children[name] != nil {
 			return fmt.Errorf("%s: invalid link location: %w", p, ErrInvalid)
 		}
 		for _, s := range []string{l.Hard, l.Soft, l.ExternalFile, l.ExternalPath} {

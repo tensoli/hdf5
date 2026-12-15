@@ -282,7 +282,7 @@ type Inputs struct {
 func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 	in.Values = maps.Clone(in.Values)
 	in.Rows = maps.Clone(in.Rows)
-	root, err := in.plan("/", s.document, false)
+	root, err := (planner{in, s.document}).plan("/", s.document, false)
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +309,31 @@ func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 	return root, nil
 }
 
-func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node, error) {
+type planner struct {
+	Inputs
+	root map[string]any
+}
+
+func (in planner) namedType(p string) (format.Datatype, error) {
+	doc := in.root
+	if link, ok := in.Links[p]; ok && link.Hard != "" {
+		p = link.Hard
+	}
+	for part := range strings.SplitSeq(strings.TrimPrefix(p, "/"), "/") {
+		props, _ := doc["properties"].(map[string]any)
+		doc, _ = props[part].(map[string]any)
+	}
+	if doc["kind"] != "datatype" {
+		return format.Datatype{}, fmt.Errorf("%s: expected named datatype", p)
+	}
+	t, err := inlineType(doc["dtype"])
+	if err != nil {
+		return format.Datatype{}, err
+	}
+	return concrete(t)
+}
+
+func (in planner) plan(path string, doc map[string]any, attr bool) (*format.Node, error) {
 	node := &format.Node{Children: map[string]*format.Node{}, Attrs: map[string]*format.Values{}}
 	group := path == "/" || doc["kind"] == "group" || doc["properties"] != nil && doc["dtype"] == nil
 	scales, err := parseScales(doc)
@@ -320,7 +344,16 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 		return nil, fmt.Errorf("%s: scale and axes require a dataset", path)
 	}
 	node.Scales = scales
-	if !group {
+	if doc["kind"] == "datatype" {
+		if group || attr || doc["default"] != nil {
+			return nil, fmt.Errorf("%s: invalid named datatype", path)
+		}
+		dt, err := in.namedType(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		node.Datatype = &dt
+	} else if !group {
 		if _, ok := in.Rows[path]; ok && attr {
 			return nil, fmt.Errorf("%s: row source for attribute", path)
 		}
@@ -416,10 +449,18 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 	return node, nil
 }
 
-func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, attr bool) error {
+func (in planner) dataset(path string, doc map[string]any, node *format.Node, attr bool) error {
 	t, err := parseType(doc["dtype"])
 	if err != nil {
 		return err
+	}
+	resolveType := func() (format.Datatype, error) {
+		if t.committed == "" {
+			return concrete(t)
+		}
+		dt, err := in.namedType(t.committed)
+		dt.Committed = t.committed
+		return dt, err
 	}
 	rawShape, present := doc["shape"]
 	axes, err := parseShape(rawShape)
@@ -431,7 +472,7 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, att
 		if hasDefault || doc["storage"] != nil || in.Values[path] != nil {
 			return errors.New("null dataset cannot have values or storage")
 		}
-		dt, err := concrete(t)
+		dt, err := resolveType()
 		if err != nil {
 			return err
 		}
@@ -464,14 +505,21 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node, att
 		if err := format.CheckType(v.Type); err != nil {
 			return err
 		}
-		if err := t.check(readType(v.Type)); err != nil {
+		if v.Type.Committed != "" && v.Type.Committed != t.committed {
+			return errors.New("supplied committed type differs from schema")
+		}
+		if t.committed != "" {
+			copy := *v
+			copy.Type.Committed = t.committed
+			v = &copy
+		} else if err := t.check(readType(v.Type)); err != nil {
 			return err
 		}
 		if !slices.Equal(v.Shape, shape) {
 			return errors.New("supplied shape differs from schema")
 		}
 	} else {
-		dt, err := concrete(t)
+		dt, err := resolveType()
 		if err != nil {
 			return err
 		}

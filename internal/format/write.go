@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-// Node is a concrete creation plan. A nil Data denotes a group. Raw data
+// Node is a concrete creation plan. Groups have neither Data nor Datatype. Raw data
 // and fill values are packed in file order. The caller owns the destination.
 type Node struct {
 	Children             map[string]*Node
@@ -22,6 +22,7 @@ type Node struct {
 	linkOrder, attrOrder []string
 	Attrs                map[string]*Values
 	Data                 *Values
+	Datatype             *Datatype
 	Scales               *DimensionScales
 	Null                 bool
 	Rows                 *RowSource
@@ -48,10 +49,14 @@ type messages struct {
 }
 
 func (e *messages) message(id byte, p []byte) error {
+	return e.flagged(id, 0, p)
+}
+
+func (e *messages) flagged(id, flags byte, p []byte) error {
 	if len(p) > math.MaxUint16 {
 		return ErrLimit
 	}
-	e.encoder = append(e.encoder, id, byte(len(p)), byte(len(p)>>8), 0)
+	e.encoder = append(e.encoder, id, byte(len(p)), byte(len(p)>>8), flags)
 	if e.tracked {
 		var pos uint64
 		if id == 12 {
@@ -67,6 +72,7 @@ func (e *messages) message(id byte, p []byte) error {
 type writer struct {
 	root      *Node
 	addresses map[*Node]uint64
+	typeUses  map[*Node]uint64
 	deflater  *zlib.Writer
 	level     int
 	dst       io.WriterAt
@@ -94,10 +100,10 @@ func (w *writer) emit(data []byte) (uint64, error) {
 // Write creates a fresh file. Publish the superblock only after every
 // referenced block has been written. The destination must be empty.
 func Write(dst io.WriterAt, root *Node) (uint64, error) {
-	if root == nil || root.Data != nil {
+	if root == nil || root.Data != nil || root.Datatype != nil {
 		return 0, ErrInvalid
 	}
-	w := writer{root: root, dst: dst, end: 48, addresses: make(map[*Node]uint64)}
+	w := writer{root: root, dst: dst, end: 48, addresses: make(map[*Node]uint64), typeUses: make(map[*Node]uint64)}
 	if err := w.reserveReferences(root, "/", 0); err != nil {
 		return 0, err
 	}
@@ -136,14 +142,28 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		return addr, nil
 	}
 	msgs := messages{tracked: node.attrOrder != nil}
-	if node.aliases != 0 {
+	if uses := uint64(node.aliases) + w.typeUses[node]; uses != 0 {
+		if uses >= math.MaxUint32 {
+			return 0, ErrLimit
+		}
 		count := encoder{0}
-		count.u32(uint64(node.aliases) + 1)
+		count.u32(uses + 1)
 		if err := msgs.message(22, count); err != nil {
 			return 0, err
 		}
 	}
-	if node.Data == nil {
+	if node.Datatype != nil {
+		if node.Data != nil || len(node.Children) != 0 || node.Datatype.Committed != "" {
+			return 0, ErrInvalid
+		}
+		t, err := encodeType(*node.Datatype, 0)
+		if err != nil {
+			return 0, err
+		}
+		if err = msgs.flagged(3, 5, t); err != nil {
+			return 0, err
+		}
+	} else if node.Data == nil {
 		links := make([]heapObject, 0, len(node.Children)+len(node.links))
 		for _, name := range slices.Sorted(maps.Keys(node.Children)) {
 			if !validName(name) {
@@ -263,6 +283,9 @@ func CheckType(t Datatype) error {
 }
 
 func encodeType(t Datatype, depth int) (encoder, error) {
+	if depth > 0 && t.Committed != "" {
+		return nil, ErrUnsupported
+	}
 	if depth > 32 || t.Size == 0 || t.Size > math.MaxUint32 || t.Variable && t.Class != "string" {
 		return nil, ErrUnsupported
 	}
@@ -505,11 +528,24 @@ func (w *writer) packChecked(v *Values) ([]byte, error) {
 	return refs, nil
 }
 
+func (w *writer) typeMessage(t Datatype) (encoder, error) {
+	if t.Committed == "" {
+		return encodeType(t, 0)
+	}
+	addr, ok := w.addresses[w.root.referenceTarget(t.Committed)]
+	if !ok {
+		return nil, ErrInvalid
+	}
+	b := encoder{3, 2}
+	b.u64(addr)
+	return b, nil
+}
+
 func (w *writer) attr(name string, v *Values) (encoder, error) {
 	if !validName(name) || v == nil {
 		return nil, ErrInvalid
 	}
-	t, err := encodeType(v.Type, 0)
+	t, err := w.typeMessage(v.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -525,6 +561,9 @@ func (w *writer) attr(name string, v *Values) (encoder, error) {
 		return nil, ErrLimit
 	}
 	a := encoder{3, 0}
+	if v.Type.Committed != "" {
+		a[1] = 1
+	}
 	a.u16(uint64(len(name) + 1))
 	a.u16(uint64(len(t)))
 	a.u16(uint64(len(s)))
