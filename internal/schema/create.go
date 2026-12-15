@@ -1,0 +1,401 @@
+package schema
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"hdf5/internal/format"
+)
+
+type storage struct {
+	chunks    []axis
+	unlimited string
+	shuffle   bool
+	deflate   *int
+	fill      any
+}
+
+func parseStorage(doc map[string]any) (storage, error) {
+	var st storage
+	raw, present := doc["storage"]
+	if !present {
+		return st, nil
+	}
+	m, ok := raw.(map[string]any)
+	if !ok || doc["kind"] != nil && doc["kind"] != "dataset" {
+		return st, errors.New("storage requires a dataset mapping")
+	}
+	for key, x := range m {
+		switch key {
+		case "chunks":
+			dims, err := parseShape(x)
+			if err != nil || len(dims) == 0 {
+				return st, errors.New("invalid storage.chunks")
+			}
+			for _, a := range dims {
+				if a.name == "*" || a.name == "" && a.size == 0 {
+					return st, errors.New("chunk dimensions must be positive and concrete")
+				}
+			}
+			st.chunks = dims
+		case "unlimited":
+			names, ok := x.([]any)
+			if !ok || len(names) != 1 {
+				return st, errors.New("expected one unlimited dimension")
+			}
+			st.unlimited, _ = names[0].(string)
+			if !dimensionName.MatchString(st.unlimited) {
+				return st, errors.New("invalid unlimited dimension")
+			}
+		case "shuffle":
+			b, ok := x.(bool)
+			if !ok {
+				return st, errors.New("shuffle must be boolean")
+			}
+			st.shuffle = b
+		case "deflate":
+			n, err := unsignedNumber(x)
+			if err != nil || n > 9 {
+				return st, errors.New("deflate must be 0–9")
+			}
+			level := int(n)
+			st.deflate = &level
+		case "fill":
+			if x == nil {
+				return st, errors.New("fill cannot be null")
+			}
+			st.fill = x
+		default:
+			return st, fmt.Errorf("unknown storage setting %q", key)
+		}
+	}
+	if (st.unlimited != "" || st.shuffle || st.deflate != nil) && len(st.chunks) == 0 {
+		return st, errors.New("storage.chunks is required")
+	}
+	if len(st.chunks) > 0 {
+		shape, err := parseShape(doc["shape"])
+		if err != nil || len(shape) != len(st.chunks) {
+			return st, errors.New("chunk rank differs from shape")
+		}
+		if st.unlimited != "" && (shape[0].name != st.unlimited || shape[0].offset != 0) {
+			return st, errors.New("only the leading dimension can grow")
+		}
+	}
+	return st, nil
+}
+
+func resolve(axes []axis, dims map[string]uint64) ([]uint64, error) {
+	shape := make([]uint64, len(axes))
+	for i, a := range axes {
+		if a.name == "" {
+			shape[i] = a.size
+			continue
+		}
+		n, ok := dims[a.name]
+		if !ok || a.name == "*" {
+			return nil, fmt.Errorf("unresolved dimension %q", a.name)
+		}
+		x := n + uint64(a.offset)
+		if a.offset > 0 && x < n || a.offset < 0 && x > n || x == format.Undefined {
+			return nil, fmt.Errorf("invalid dimension %s", a.name)
+		}
+		shape[i] = x
+	}
+	return shape, nil
+}
+
+func concrete(t *datatype) (format.Datatype, error) {
+	dt := format.Datatype{Class: t.name}
+	switch t.name {
+	case "string":
+		dt.UTF8 = t.charset != "ascii"
+		dt.Variable = t.length <= 0
+		if dt.Variable {
+			dt.Size = 16
+		} else {
+			dt.Size = uint64(t.length)
+			dt.Padding = 1
+		}
+	case "compound":
+		if len(t.fields) == 0 {
+			return dt, errors.New("missing compound fields")
+		}
+		for _, name := range slices.Sorted(maps.Keys(t.fields)) {
+			member, err := concrete(t.fields[name])
+			if err != nil {
+				return dt, err
+			}
+			if member.Variable || member.Class == "vlen" || member.Size > math.MaxUint32-dt.Size {
+				return dt, format.ErrUnsupported
+			}
+			dt.Fields = append(dt.Fields, format.Field{Name: name, Type: member, Offset: dt.Size})
+			dt.Size += member.Size
+		}
+	case "vlen":
+		if t.base == nil || t.base.name != "uint8" {
+			return dt, format.ErrUnsupported
+		}
+		dt.Base = &format.Datatype{Class: "uint", Size: 1}
+		dt.Size = 16
+	default:
+		for _, prefix := range []string{"uint", "int", "float"} {
+			if suffix, ok := strings.CutPrefix(t.name, prefix); ok {
+				width, err := strconv.Atoi(suffix)
+				if err == nil && (width != 16 || prefix != "float") {
+					dt.Class = prefix
+					dt.Size = uint64(width / 8)
+					return dt, nil
+				}
+			}
+		}
+		return dt, fmt.Errorf("expected concrete writable dtype, got %q", t.name)
+	}
+	return dt, nil
+}
+
+func literal(dt format.Datatype, x any) ([]byte, error) {
+	if dt.Class == "string" {
+		text, ok := x.(string)
+		if !ok || !utf8.ValidString(text) || !dt.UTF8 && strings.IndexFunc(text, func(r rune) bool { return r > 127 }) >= 0 {
+			return nil, format.ErrInvalid
+		}
+		if dt.Variable {
+			return []byte(text), nil
+		}
+		if uint64(len(text)) > dt.Size || dt.Size > 1<<20 {
+			return nil, format.ErrLimit
+		}
+		p := make([]byte, dt.Size)
+		copy(p, text)
+		return p, nil
+	}
+	n, ok := x.(json.Number)
+	if !ok {
+		return nil, errors.New("expected numeric default or fill")
+	}
+	width := int(dt.Size * 8)
+	var raw uint64
+	var err error
+	switch dt.Class {
+	case "uint":
+		raw, err = strconv.ParseUint(n.String(), 10, width)
+	case "int":
+		var v int64
+		v, err = strconv.ParseInt(n.String(), 10, width)
+		raw = uint64(v)
+	case "float":
+		var v float64
+		v, err = strconv.ParseFloat(n.String(), width)
+		if width == 32 {
+			raw = uint64(math.Float32bits(float32(v)))
+		} else {
+			raw = math.Float64bits(v)
+		}
+	default:
+		return nil, format.ErrUnsupported
+	}
+	if err != nil {
+		return nil, err
+	}
+	return binary.LittleEndian.AppendUint64(nil, raw)[:dt.Size], nil
+}
+
+// Inputs are consumed only for explicitly named nodes. Reading them does
+// not mutate the caller's slices. Validation-only patterns cannot invent names.
+type Inputs struct {
+	Dimensions map[string]uint64
+	Values     map[string]*format.Values
+}
+
+func (s *Schema) Plan(in Inputs) (*format.Node, error) {
+	in.Values = maps.Clone(in.Values)
+	root, err := in.plan("/", s.document, false)
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Values) > 0 {
+		return nil, fmt.Errorf("unused input %q", slices.Sorted(maps.Keys(in.Values))[0])
+	}
+	return root, nil
+}
+
+func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node, error) {
+	node := &format.Node{Children: map[string]*format.Node{}, Attrs: map[string]*format.Values{}}
+	group := path == "/" || doc["kind"] == "group" || doc["properties"] != nil && doc["dtype"] == nil
+	if !group {
+		if attr && doc["storage"] != nil {
+			return nil, fmt.Errorf("%s: storage is only valid for datasets", path)
+		}
+		if err := in.dataset(path, doc, node); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	} else if attr || doc["dtype"] != nil || doc["storage"] != nil {
+		return nil, fmt.Errorf("%s: expected group", path)
+	}
+	add := func(container map[string]any, isAttr bool) error {
+		props, _ := container["properties"].(map[string]any)
+		required, _ := container["required"].([]any)
+		prefix := strings.TrimSuffix(path, "/") + "/"
+		if isAttr {
+			prefix += "@"
+		}
+		for _, name := range required {
+			if props[name.(string)] == nil {
+				return fmt.Errorf("%s%v: no concrete definition", prefix, name)
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(props)) {
+			childPath := prefix + name
+			if !slices.Contains(required, any(name)) && in.Values[childPath] == nil {
+				requested := false
+				for key := range in.Values {
+					if strings.HasPrefix(key, childPath+"/") {
+						requested = true
+						break
+					}
+				}
+				if !requested {
+					continue
+				}
+			}
+			spec, ok := props[name].(map[string]any)
+			if !ok {
+				return fmt.Errorf("%s: no concrete definition", childPath)
+			}
+			child, err := in.plan(childPath, spec, isAttr)
+			if err != nil {
+				return err
+			}
+			if isAttr {
+				node.Attrs[name] = child.Data
+			} else {
+				node.Children[name] = child
+			}
+		}
+		return nil
+	}
+	if group {
+		if err := add(doc, false); err != nil {
+			return nil, err
+		}
+	}
+	if attrs, ok := doc["attributes"].(map[string]any); ok {
+		if attr {
+			return nil, errors.New("attribute cannot have attributes")
+		}
+		if err := add(attrs, true); err != nil {
+			return nil, err
+		}
+	}
+	return node, nil
+}
+
+func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) error {
+	t, err := parseType(doc["dtype"])
+	if err != nil {
+		return err
+	}
+	axes, err := parseShape(doc["shape"])
+	if err != nil || axes == nil {
+		return errors.New("creation needs a concrete shape")
+	}
+	shape, err := resolve(axes, in.Dimensions)
+	if err != nil {
+		return err
+	}
+	st, err := parseStorage(doc)
+	if err != nil {
+		return err
+	}
+	node.Chunks, err = resolve(st.chunks, in.Dimensions)
+	if err != nil {
+		return err
+	}
+	node.Deflate, node.Shuffle, node.Unlimited = st.deflate, st.shuffle, st.unlimited != ""
+	v := in.Values[path]
+	supplied := v != nil
+	if v != nil {
+		if v.Type.Size == 0 || (v.Type.Class == "array" || v.Type.Class == "enum" || v.Type.Class == "vlen") && v.Type.Base == nil {
+			return format.ErrInvalid
+		}
+		delete(in.Values, path)
+		if err := t.check(readType(v.Type)); err != nil {
+			return err
+		}
+		if !slices.Equal(v.Shape, shape) {
+			return errors.New("supplied shape differs from schema")
+		}
+	} else {
+		dt, err := concrete(t)
+		if err != nil {
+			return err
+		}
+		v = &format.Values{Type: dt, Shape: shape}
+	}
+	node.Data = v
+	if st.fill != nil {
+		node.Fill, err = literal(v.Type, st.fill)
+		if err != nil {
+			return err
+		}
+	}
+	if supplied {
+		return nil
+	}
+	n, err := format.ByteSize(v.Type.Size, shape, 64<<20)
+	if err != nil {
+		return err
+	}
+	fill := node.Fill
+	if val, present := doc["default"]; present {
+		fill, err = literal(v.Type, val)
+		if err != nil {
+			return err
+		}
+	}
+	if v.Type.Variable || v.Type.Class == "vlen" {
+		v.Variable = make([][]byte, n/16)
+		for i := range v.Variable {
+			v.Variable[i] = fill
+		}
+	} else if fill != nil {
+		v.Raw = bytes.Repeat(fill, n/len(fill))
+	} else {
+		v.Raw = make([]byte, n)
+	}
+	return nil
+}
+
+// Create targets an empty, caller-owned staging file. Publication remains
+// the caller's responsibility after synchronization and validation succeed.
+func (s *Schema) Create(f *os.File, in Inputs) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() != 0 {
+		return errors.New("creation requires an empty file")
+	}
+	root, err := s.Plan(in)
+	if err != nil {
+		return err
+	}
+	n, err := format.Write(f, root)
+	if err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	return s.Validate(format.Source{Reader: f, Size: n, Limit: 64 << 20})
+}

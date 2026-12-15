@@ -49,6 +49,20 @@ field encoding as v3. Boundary tests include the last partial PDA chunk,
 strided traces, method bytes crossing chunks and a deliberately corrupted
 unselected chunk.
 
+## File writer
+
+The writer emits standard v3 superblocks, v2 object headers, compact
+links and attributes, little-endian numerical data, packed compounds,
+fixed and variable strings and variable-length byte sequences. It supports
+contiguous data and full-width row chunks, including shuffle and deflate.
+Fixed arrays are limited to 1,024 chunks and extensible arrays to 244
+chunks. The per-chunk limit is 64 MiB. Sparse writes and arbitrary edits
+of existing archives are outside this profile.
+
+All six originals were read and recreated through explicit Go object trees
+and compared with `h5diff`. PDA data was rewritten losslessly from decoded
+values. The application recording policy remains a separate decision.
+
 ## Application requirements
 
 | Source | Structures needed |

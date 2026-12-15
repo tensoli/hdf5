@@ -30,6 +30,48 @@ limits metadata reads to 64 MiB, path depth to 128, projected objects and
 attributes to one million, and scalar dataset strings to 1 MiB. It does not
 decode arbitrary array elements or verify payload integrity.
 
+## Creation
+
+An optional dataset `storage` mapping controls creation. It does not require
+that an existing file use the same layout to pass validation. Example:
+
+```yaml
+kind: group
+dimensions:
+  N: {minimum: 0}
+  C: {minimum: 1}
+required: [intensity]
+properties:
+  intensity:
+    kind: dataset
+    dtype: float32
+    shape: [N, C]
+    storage:
+      chunks: [256, C]
+      unlimited: [N]
+      shuffle: true
+      deflate: 4
+      fill: 0
+    attributes:
+      required: [units]
+      properties:
+        units: {dtype: string, shape: [], default: counts}
+```
+
+With `N=0` and `C=3`, this initializes an empty matrix with maximum shape
+`[unlimited,3]`, chunks `[256,3]` and a variable-length UTF-8 `units`
+attribute. Without chunks, storage is fixed and contiguous. Only the
+leading axis may grow. Chunks span the remaining axes. Deflate levels are
+0–9. Numeric `fill` initializes missing values; a scalar `default` can
+initialize a dataset or attribute. Explicit values take precedence.
+
+The internal creation planner resolves concrete required `properties` and
+optional nodes with supplied values. Patterns alone cannot supply names.
+Use absolute dataset paths and `/@name` for attributes. Supply explicit
+types for broad constraints. Unresolved dimensions and unsupported encodings
+fail creation. Create in an empty staging file; sync and validate before
+publication. A failed file must not be published.
+
 ## Provenance and checks
 
 The vocabulary, dimension binding and datatype constraints are adapted

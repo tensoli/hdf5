@@ -26,3 +26,11 @@ compilation only in TOM would prevent independent validation by producers.
 Isolate both imports in `internal/schema`. Accept already parsed documents
 so the library does not depend on a YAML parser. The binary reader remains
 standard-library-only.
+
+## 2026-12-15 — Shared creation settings (accepted)
+
+Use an optional [storage mapping](schema.md#creation) rather than requiring
+producers to repeat layout choices in Go. Keep `default` for initialization
+and `fill` for storage. Validation remains independent of physical layout.
+Write modern HDF5 structures and accept the older encodings required by
+the original producer files.

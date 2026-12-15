@@ -47,9 +47,10 @@ func (o *object) project() any {
 // A compiler belongs to one type revision. The vocabulary callbacks receive
 // JSON values and instance paths, so scope the physical root to one validation.
 type Schema struct {
-	mu     sync.Mutex
-	root   *object
-	schema *js.Schema
+	document map[string]any
+	mu       sync.Mutex
+	root     *object
+	schema   *js.Schema
 }
 
 type constraint struct {
@@ -92,7 +93,7 @@ func Compile(input map[string]any) (*Schema, error) {
 	compiler.DefaultDraft(js.Draft2020)
 	compiler.AssertFormat()
 	compiler.UseLoader(offlineLoader{})
-	s := new(Schema)
+	s := &Schema{document: doc.(map[string]any)}
 	const loc = "urn:tom:hdf5-schema"
 	compiler.RegisterVocabulary(&js.Vocabulary{
 		URL:        "urn:tom:hdf5",
@@ -185,6 +186,10 @@ func (s *Schema) compile(ctx *js.CompilerContext, m map[string]any) (js.SchemaEx
 	c := &constraint{owner: s}
 	for key, v := range m {
 		switch key {
+		case "storage":
+			if _, err := parseStorage(m); err != nil {
+				return nil, err
+			}
 		case "kind":
 			c.kind, _ = v.(string)
 			if c.kind != "group" && c.kind != "dataset" && c.kind != "attribute" {
