@@ -1,0 +1,93 @@
+# HDF5 compatibility study
+
+The profile below is based on the
+[six original files](testdata/README.md) and their repacked copies using
+HDF5 2.3.0. All originals have superblock v2, 8-byte offsets and lengths,
+object headers v2 and layout messages v3.
+
+## Metadata reader
+
+`internal/format.Inspect` reads superblock v2/v3 with 8-byte offsets and
+lengths, including a leading user block. It verifies metadata checksums,
+follows v2 object header continuations and visits each hard-linked address
+once. It identifies soft and external links without following them. Local
+soft-link resolution for TOM validation is pending.
+
+The six original fixtures contain 178 distinct objects. Their hierarchies
+and corresponding converted copies have been checked against `h5dump`.
+The reader retains numeric attribute bytes and resolves fixed and
+variable-length string attributes. It describes dataset indexes and
+filters; it does not yet fetch or decompress dataset chunks.
+
+Dense link storage is limited to a single direct fractal heap block with
+32-bit offsets, seven-byte heap IDs and a leaf-only v2 name index. Dense
+attributes, indirect heaps, shared messages, legacy object headers and
+virtual dataset layouts are unsupported. Per-block and aggregate byte
+limits, graph depth and continuation counts bound traversal.
+
+## Application requirements
+
+| Source | Structures needed |
+| --- | --- |
+| TIS | Compact and dense links, fractal heaps and v2 name indexes, header continuations, contiguous scalars, unfiltered chunks with v1 B-trees, global heaps for variable-length data |
+| TUP | Symbol-table groups with local heaps and v1 group B-trees, contiguous graphs, fixed-size chunked PDA datasets with v1 chunk B-trees |
+| Both | Scalar and simple dataspaces, attributes, little-endian unsigned 8/16/32/64-bit and signed 64-bit integers, float32/64, fixed and variable UTF-8 strings, packed compounds and variable-length bytes across the corpus |
+| TOM | Additional metadata and link cases in the [schema requirements](requirements.md#tom), including null dataspaces and big-endian descriptors |
+| Modern output and converted files | Superblock v3, layout v4/v5 chunk descriptors: extensible array, fixed array and single chunk; retain layout v3 decoding |
+
+PDA writes apply floating-point decimal scale-offset (filter 6, precision
+7), shuffle (2, element size 8), then deflate (1, level 4). Decode in
+reverse order respecting per-chunk filter masks. Existing TUP uses
+`scigolib/hdf5` at `a213454cd865` for graph storage and native HDF5 for
+PDA data and attributes. The [upstream Go library](https://github.com/scigolib/hdf5)
+demonstrates bounded random access and chunk iteration but documents missing
+scale-offset decoding and limitations with hard-link cycles. Both matter
+here. No library dependency has been selected.
+
+## Conversion experiment
+
+Each conversion started from the original in a separate temporary directory.
+`h5diff -c` reported no differences or incomparable objects. Recursive
+`h5ls` and `h5dump -H` agreed after removing the filename banner. For plain
+`--latest`, `h5dump -pH` also matched after excluding physical offsets.
+`h5debug` at object addresses from `h5ls -vr` revealed a different picture:
+
+| Original | Chunked datasets | v1 indexes after `--latest` | With explicit chunk shapes |
+| --- | ---: | ---: | --- |
+| `tis-mrm.hd5` | 5 | 4 | 5 extensible arrays |
+| `tis-profile.hd5` | 18 | 16 | 18 extensible arrays |
+| `tis-sir.hd5` | 9 | 8 | 9 extensible arrays |
+| `tup-pda.hd5` | 2 | 2 | 2 single chunks |
+| `tup-boundary.hd5` | 2 | 2 | 2 fixed arrays |
+| `tup-graph.hd5` | 0 | 0 | Contiguous only; no rechunking |
+
+Plain `--latest` changed all six superblocks to v3 and replaced TUP's
+symbol-table groups, but retained 32 of 36 v1 chunk indexes. For the five
+chunked files, a second experiment supplied `-m 1` and a `-l` option for
+**every** chunked dataset, repeating the original dimensions. These copies
+also passed `h5diff -c` and `h5dump -H` comparison. This is evidence for
+these files only, especially given the lossy PDA filter.
+
+Example from the project root, using fresh output names:
+
+```sh
+h5repack --latest testdata/tup-boundary.hd5 latest.hd5
+h5repack --latest -m 1 -l /pda/scan:CHUNK=128x2 \
+  -l /pda/channel_1:CHUNK=128 testdata/tup-boundary.hd5 rechunked.hd5
+h5diff -c testdata/tup-boundary.hd5 rechunked.hd5
+h5ls -vr rechunked.hd5
+```
+
+Use `h5debug rechunked.hd5 ADDRESS` with a dataset's reported location.
+Inspect the layout message and index type, not just the superblock.
+HDF5 2.3.0 emits layout **v5** for the explicitly rechunked TUP PDA
+datasets, including both single-chunk and fixed-array cases.
+
+## Decision needed
+
+**Recommend reading the observed older structures and writing modern files.**
+This covers original archives without changing TOM's stored bytes or
+requiring a conversion utility at runtime. Limit legacy work to the
+encodings above. The simpler reader alternative requires externally
+rewriting archives, checking each resulting layout and keeping originals
+for provenance. It would not directly read today's producer files.

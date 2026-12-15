@@ -1,0 +1,42 @@
+# Producer fixtures
+
+Original, unrepacked outputs of the existing application writers using
+synthetic inputs and loopback tests, not live instrument captures.
+Go 1.27.5 on darwin/arm64; reference HDF5 tools 2.3.0. Temporary Go
+test overlays copied closed files before test cleanup. No production
+writer changes. Regeneration can change UUIDs, timestamps and file bytes.
+
+| Fixture | Producer test or scenario | Reference observation |
+| --- | --- | --- |
+| `tis-sir.hd5` | `TestCalibratedSIRRecording` | Three channels, intensity `[1, 2, 3]`, NaN product masses and five calibration coefficients |
+| `tis-mrm.hd5` | `TestRecordedMRMRetainsTransitionOrdinals` | Minimal projection, two transitions at the same precursor, intensity `[10, 30]`; not a full run |
+| `tis-profile.hd5` | `TestNamedAcquisitionRecording` | Three raw events, two continuum rows with raw indices `[0, 2]` and samples `[2, 0, 4, 0]` |
+| `tup-graph.hd5` | `TestRunGraphStartsAfterMarkerAndUsesSampleCadence` | SM pressure `[2, 4]`, temperature `[6]`, BSM flow and UTF-8 units |
+| `tup-pda.hd5` | `TestPDAArchiveCutsMixedBatchAtSampleBudget` | Two scan rows `[1, -2]`, paired channel, calibrated axis |
+| `tup-boundary.hd5` | Additional offline scenario below | 129 rows with 128-row chunks, one final partial chunk per dataset |
+
+Producer revisions: TIS `cbe562b1364d7d07c9de3d6151af220ca4423dbe`,
+TUP `d770f008b5b49f72897bb37017ace5252a58c587`. Consumer baseline:
+TOM `0c91956d8250b87ef0b713c1669effa9d7a0ce6d`.
+
+The boundary case uses TUP's paired PDA test setup and calibration at
+20 Hz. After a time-zero marker, send 129 paired regular spectra and
+traces at 50 ms intervals. For zero-based row `i`, set the two samples
+to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
+with reference 1 and scale 2. Finalize normally through the spool writer.
+
+## Cross-chunk reference reads
+
+Run in this directory:
+
+```sh
+h5dump -d /ms/method/yaml -s 254 -c 4 tis-sir.hd5
+h5dump -d /pda/scan -s 127,0 -c 2,2 -m %.17g tup-boundary.hd5
+h5dump -d /pda/channel_1 -s 127 -c 2 tup-boundary.hd5
+```
+
+Expected bytes: `[32, 32, 115, 108]`. Expected scan rows:
+`[42.999999966666664, -1.3333333333333333]` and
+`[43.333333366666665, -1.3333333333333333]`. Channel: `[65.5, 66]`.
+Use these decoded values to check scale-offset and chunk selection.
+See the [physical format study](../compatibility.md) for conversion results.
