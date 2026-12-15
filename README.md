@@ -58,6 +58,18 @@ is an additional target, currently **partial**. Applications supply the
 conventions. The [reference tests](testdata/README.md#netcdf-4) exercise
 the ordinary HDF5 reader; there is no NetCDF runtime dependency.
 
+## Command line
+
+Build `CGO_ENABLED=0 go build ./cmd/hdf5` or install with
+`CGO_ENABLED=0 go install ./cmd/hdf5`. See the [CLI reference](docs/cli.md).
+The executable needs no external HDF5 tools. Cobra and YAML are CLI-only.
+
+```sh
+hdf5 tree testdata/tup-pda.hd5 --attributes
+hdf5 dump testdata/tis-mrm.hd5
+hdf5 read testdata/tup-pda.hd5 /pda/scan --slice '0:2,:'
+```
+
 ## Go API
 
 Use Go 1.27 or later with Git access to the private repository. From your

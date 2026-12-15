@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Standalone CLI (accepted)
+
+Ship one `hdf5` command in this module. Keep binary operations in the Go
+library, not native tools or application-specific commands. Use Cobra for
+subcommands and YAML for structured documents only in the CLI. Preserve
+the compact dump convention; use `@` in paths and tree output. See the
+[command reference](docs/cli.md).
+
 ## 2026-12-15 — Explicit empty variable-length fills (accepted)
 
 Accept `storage.fill: ""` for variable strings and `storage.fill: []` for
