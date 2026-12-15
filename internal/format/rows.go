@@ -13,6 +13,32 @@ type RowSource struct {
 	Offset, Stride uint64
 }
 
+func (src RowSource) stride(rows, w uint64) (uint64, error) {
+	stride := src.Stride
+	if stride == 0 {
+		stride = w
+	}
+	if src.Reader == nil || stride < w || w == 0 {
+		return 0, ErrInvalid
+	}
+	if w > math.MaxInt64 || src.Offset > math.MaxInt64-w || rows > 0 && rows-1 > (math.MaxInt64-w-src.Offset)/stride {
+		return 0, ErrLimit
+	}
+	return stride, nil
+}
+
+func (src RowSource) readSpan(b []byte, relative uint64) error {
+	offset := src.Offset + relative
+	got, err := src.Reader.ReadAt(b, int64(offset))
+	if got != len(b) || err != nil && err != io.EOF {
+		if err == nil || err == io.EOF {
+			err = io.ErrUnexpectedEOF
+		}
+		return fmt.Errorf("read rows at byte %d: %w", offset, err)
+	}
+	return nil
+}
+
 // copyRows gathers interleaved columns into one output block at a time.
 // A chunked destination receives a full, padded final block.
 func (src RowSource) copyRows(node *Node, chunk int, emit func([]byte) error) error {
@@ -26,15 +52,9 @@ func (src RowSource) copyRows(node *Node, chunk int, emit func([]byte) error) er
 		return nil
 	}
 	w := uint64(width)
-	stride := src.Stride
-	if stride == 0 {
-		stride = w
-	}
-	if stride < w {
-		return ErrInvalid
-	}
-	if src.Offset > math.MaxInt64-w || rows-1 > (math.MaxInt64-w-src.Offset)/stride {
-		return ErrLimit
+	stride, err := src.stride(rows, w)
+	if err != nil {
+		return err
 	}
 	block := chunk
 	if block == 0 {
@@ -56,13 +76,8 @@ func (src RowSource) copyRows(node *Node, chunk int, emit func([]byte) error) er
 				k = min(k, 1+(uint64(len(scratch))-w)/stride)
 				b = scratch[:(k-1)*stride+w]
 			}
-			offset := src.Offset + (first+done)*stride
-			got, err := src.Reader.ReadAt(b, int64(offset))
-			if got != len(b) || err != nil && err != io.EOF {
-				if err == nil || err == io.EOF {
-					err = io.ErrUnexpectedEOF
-				}
-				return fmt.Errorf("read rows at byte %d: %w", offset, err)
+			if err := src.readSpan(b, (first+done)*stride); err != nil {
+				return err
 			}
 			if scratch != nil {
 				for i := range k {

@@ -12,9 +12,10 @@ import (
 )
 
 // A stream retains completed chunk references and at most one partial
-// chunk. A flush stores a padded copy of the tail without committing it
+// band. A flush stores padded tiles from the tail without committing them
 // to the completed chunk list.
 type stream struct {
+	grid  tileGrid
 	index chunkIndex
 	tail  []byte
 }
@@ -77,31 +78,27 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 		return nil
 	}
 	v := node.Data
-	if v == nil || len(v.Shape) == 0 || len(node.Chunks) != len(v.Shape) || node.Chunks[0] == 0 ||
-		!slices.Equal(v.Shape[1:], node.Chunks[1:]) || node.Deflate != nil && (*node.Deflate < 0 || *node.Deflate > 9) {
+	if v == nil || node.Rows != nil || node.Deflate != nil && (*node.Deflate < 0 || *node.Deflate > 9) {
 		return ErrInvalid
 	}
 	if v.Type.Class != "vlen" && !v.Type.Variable && HasHeap(v.Type) {
 		return ErrUnsupported
 	}
-	size, err := ByteSize(v.Type.Size, node.Chunks, 64<<20)
+	grid, err := gridFor(node, true)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: chunk grid: %w", path, err)
 	}
-	if size == 0 || node.Chunks[0] > math.MaxUint32 || v.Shape[0] > maxDirectChunks*node.Chunks[0] {
-		return ErrLimit
-	}
-	st := &stream{index: chunkIndex{size: size, unlimited: true, filtered: node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil}}
+	st := &stream{grid: grid, index: chunkIndex{size: grid.tileBytes, unlimited: true, filtered: node.Shuffle || node.Deflate != nil || node.ScaleOffset != nil}}
 	rec.w.streams[node] = st
 	rec.paths[path] = node
 	if node.FillOnly {
 		// Preserve slots preceding future appends and the initialized
-		// prefix of a partially filled final chunk.
-		st.index.entries = make([]chunkRef, v.Shape[0]/node.Chunks[0])
+		// prefix of a partially filled final band.
+		st.index.entries = make([]chunkRef, v.Shape[0]/node.Chunks[0]*grid.tilesPerBand)
 		for i := range st.index.entries {
 			st.index.entries[i].addr = Undefined
 		}
-		st.tail = make([]byte, int(v.Shape[0]%node.Chunks[0])*(size/int(node.Chunks[0])))
+		st.tail = make([]byte, int(v.Shape[0]%node.Chunks[0])*grid.rowBytes)
 		repeatFill(st.tail, node.Fill)
 		node.FillOnly = false
 		return nil
@@ -121,11 +118,11 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 func (rec *Recording) consume(node *Node, b []byte) error {
 	st := rec.w.streams[node]
 	for len(b) > 0 {
-		n := min(len(b), st.index.size-len(st.tail))
+		n := min(len(b), st.grid.bandBytes-len(st.tail))
 		st.tail = append(st.tail, b[:n]...)
 		b = b[n:]
-		if len(st.tail) == st.index.size {
-			if err := rec.w.storeChunk(node, &st.index, st.tail); err != nil {
+		if len(st.tail) == st.grid.bandBytes {
+			if err := rec.w.storeBands(node, &st.index, st.grid, st.tail); err != nil {
 				return err
 			}
 			st.tail = st.tail[:0]
@@ -218,7 +215,7 @@ func (rec *Recording) Append(batch map[string]*Values) error {
 			!slices.Equal(node.Data.Shape[1:], v.Shape[1:]) || !reflect.DeepEqual(node.Data.Type, v.Type) {
 			return fmt.Errorf("%s: inconsistent batch: %w", path, ErrInvalid)
 		}
-		if v.Shape[0] > maxDirectChunks*node.Chunks[0]-node.Data.Shape[0] {
+		if v.Shape[0] > rec.w.streams[node].grid.maxRows-node.Data.Shape[0] {
 			return fmt.Errorf("%s: %w", path, ErrLimit)
 		}
 		if err := CheckValues(v, 64<<20); err != nil {

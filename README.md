@@ -30,6 +30,8 @@ to preserve order when writing. Use keyed `Object` and `Inputs` literals.
 Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
 Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.
+`storage.chunks` can [tile any axis](schema.md#multidimensional-chunks)
+for creation and recording. Appends still grow the leading axis.
 Chunked `float64` data supports decimal scale-offset (0–15 places)
 before shuffle and deflate.
 The [recorder](schema.md#recording) checks coordinated append batches and

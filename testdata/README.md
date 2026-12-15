@@ -25,6 +25,16 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Multidimensional chunks
+
+`TestTileEdges` writes a big-endian `[5,3,7]` array in filtered `[2,2,3]`
+tiles from packed values and strided rows. `h5dump` checks the layout,
+full payload and a strided selection through a sparse tile. The unlimited
+case uses an extensible index. `TestTiledRecording` checks reopened
+snapshots across band boundaries and a rejected multi-stream batch.
+`TestNetCDFScaleOutput` includes a filtered `[1,2]` tile with a partial
+edge in both models.
+
 ## Sparse storage
 
 `TestNativeSparse` builds [a partial v1 chunk tree](make-sparse.c) with

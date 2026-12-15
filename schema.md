@@ -63,7 +63,7 @@ properties:
 With `N=0` and `C=3`, this initializes an empty matrix with maximum shape
 `[unlimited,3]`, chunks `[256,3]` and a variable-length UTF-8 `units`
 attribute. Without chunks, storage is fixed and contiguous. Only the
-leading axis may grow. Chunks span the remaining axes. Deflate levels are
+leading axis may grow. Deflate levels are
 0–9. Optional `scale_offset: 7` on a chunked `float64` dataset applies
 decimal scaling before shuffle and deflate. Precisions 0–15 are supported
 with default zero fill and finite values. This is lossy: values within one
@@ -97,6 +97,25 @@ Use absolute dataset paths and `/@name` for attributes. Supply explicit
 types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
+
+## Multidimensional chunks
+
+```yaml
+dtype: float32
+shape: [N, 1024]
+storage:
+  chunks: [64, 128]
+  unlimited: [N]
+  shuffle: true
+  deflate: 4
+```
+
+Each band of 64 rows contains eight tiles. Supply ordinary row-major
+values, not pre-tiled data. The writer pads partial edges with the fill
+element, skips fill-only tiles and filters the remaining tiles separately.
+Chunk dimensions must be positive and fit each fixed axis. Each unfiltered
+tile is limited to 64 MiB. `Rows` can supply fixed tiles directly from
+strided input without buffering a whole band.
 
 ## Sparse storage
 
@@ -249,7 +268,9 @@ rates. A rejected preflight can be corrected and retried.
 `Flush` makes accepted rows visible to readers that reopen the file.
 `Finish` flushes and revalidates the file, leaving it open. Serialize reads
 and writes. After an I/O failure discard the recording handle. The writer
-retains a partial chunk and completed chunk references per stream. Each
+retains one partial band and completed tile references per stream. The
+unpacked band (chunk height × logical row size) must fit in 64 MiB.
+The index limit counts every tile, including skipped tiles. Each
 dirty flush adds metadata and padded tail copies to the file; it does not
 reclaim older snapshots. The superblock update is not crash-atomic.
 

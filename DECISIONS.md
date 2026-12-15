@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Multidimensional tiles (accepted)
+
+Allow `storage.chunks` to tile every axis for creation and recording,
+rather than restricting recording to full-width chunks. Keep row-major
+inputs and leading-axis appends. Retain one incomplete band per stream
+so snapshots can pad edges without committing incomplete tiles. See
+[limits and examples](schema.md#multidimensional-chunks).
+
 ## 2026-12-15 — Automatic sparse storage (accepted)
 
 Use the existing `storage.fill` and HDF5 default fill instead of adding

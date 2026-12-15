@@ -92,21 +92,11 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		layout.u64(length)
 		return msgs.message(8, layout)
 	}
-	if len(node.Chunks) != len(v.Shape) {
-		return ErrInvalid
-	}
-	for i, n := range node.Chunks {
-		if n == 0 || n > math.MaxUint32 || n > v.Shape[i] && !(i == 0 && node.Unlimited) {
-			return ErrInvalid
-		}
-		if i > 0 && n != v.Shape[i] {
-			return ErrUnsupported
-		}
-	}
-	size, err := ByteSize(v.Type.Size, node.Chunks, 64<<20)
+	grid, err := gridFor(node, stream != nil)
 	if err != nil {
 		return err
 	}
+	size := grid.tileBytes
 	pipeline := encoder{2, 0}
 	if d := node.ScaleOffset; d != nil {
 		if *d < 0 || *d > 15 || v.Type.Class != "float" || v.Type.Size != 8 || v.Type.BigEndian || node.Fill != nil {
@@ -138,31 +128,12 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		}
 	}
 	index := chunkIndex{size: size, filtered: pipeline[1] > 0, unlimited: node.Unlimited}
-	if node.Rows != nil {
-		if (v.Shape[0]-1)/node.Chunks[0] >= 1<<20 {
-			return ErrLimit
-		}
-		if err := node.Rows.copyRows(node, size, func(b []byte) error { return w.storeChunk(node, &index, b) }); err != nil {
-			return err
-		}
-	}
 	if stream != nil {
 		index = stream.index
 		data = stream.tail
 	}
-	for len(data) > 0 {
-		n := min(size, len(data))
-		p := data[:n:n]
-		data = data[n:]
-		if n < size {
-			padded := make([]byte, size)
-			copy(padded, p)
-			repeatFill(padded[n:], node.Fill)
-			p = padded
-		}
-		if err := w.storeChunk(node, &index, p); err != nil {
-			return err
-		}
+	if err := w.storeBands(node, &index, grid, data); err != nil {
+		return err
 	}
 	layout, err := w.layout(node, index)
 	if err != nil {

@@ -93,9 +93,11 @@ func TestNetCDFScaleOutput(t *testing.T) {
 				"properties": map[string]any{
 					"time": map[string]any{"shape": []any{2}, "dtype": "int32", "scale": "time"},
 					"x":    map[string]any{"shape": []any{3}, "dtype": "int32", "scale": "x"},
-					"signal": map[string]any{"shape": []any{2, 3}, "dtype": "int32", "axes": []any{
-						map[string]any{"scales": []any{"/time"}}, map[string]any{"scales": []any{"/x"}},
-					}},
+					"signal": map[string]any{"shape": []any{2, 3}, "dtype": "int32",
+						"storage": map[string]any{"chunks": []any{1, 2}, "shuffle": true, "deflate": 2},
+						"axes": []any{
+							map[string]any{"scales": []any{"/time"}}, map[string]any{"scales": []any{"/x"}},
+						}},
 				},
 			}
 			if model == "netCDF-4 classic model" {
