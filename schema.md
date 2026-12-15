@@ -101,10 +101,16 @@ retains a partial chunk and completed chunk references per stream. Each
 dirty flush adds metadata and padded tail copies to the file; it does not
 reclaim older snapshots. The superblock update is not crash-atomic.
 
-The [writer limits](compatibility.md#file-writer) apply, including 244
-chunks per growing dataset. The object tree is fixed at initialization.
-Late stream definitions and final attribute updates needed by TIS remain
-integration work.
+`r.Define("/ms/function/1", groupSchema, inputs)` adds a new group and
+any missing parents. Use group-rooted input paths such as `/time` and
+dimensions; row sources are for initial creation only. The root schema and
+each added group schema continue to constrain batches and attribute edits.
+`r.SetAttributes("/", attrs)` adds or replaces a set of named values
+together. Flush before inspecting changes. The [writer limits](compatibility.md#file-writer)
+include 65,476 chunks per growing dataset.
+
+Use `shape: null` with a concrete dtype and no data, default or storage
+for a null dataset. Scalars use `[]` and empty vectors use `[0]`.
 
 ## Provenance and checks
 

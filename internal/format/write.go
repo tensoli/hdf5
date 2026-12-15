@@ -19,6 +19,7 @@ type Node struct {
 	Children           map[string]*Node
 	Attrs              map[string]*Values
 	Data               *Values
+	Null               bool
 	Rows               *RowSource
 	Chunks             []uint64
 	Unlimited, Shuffle bool
@@ -192,6 +193,11 @@ func encodeSpace(shape []uint64, unlimited bool) (encoder, error) {
 		b.u64(n)
 	}
 	return b, nil
+}
+
+func CheckType(t Datatype) error {
+	_, err := encodeType(t, 0)
+	return err
 }
 
 func encodeType(t Datatype, depth int) (encoder, error) {

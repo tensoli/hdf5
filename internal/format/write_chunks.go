@@ -16,6 +16,12 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 		return err
 	}
 	s, err := encodeSpace(v.Shape, node.Unlimited)
+	if node.Null {
+		if len(v.Shape) != 0 || node.Unlimited || len(node.Chunks) != 0 || node.Rows != nil {
+			return ErrInvalid
+		}
+		s = encoder{2, 0, 0, 2}
+	}
 	if err != nil {
 		return err
 	}
@@ -43,7 +49,7 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 	}
 	var data []byte
 	stream := w.streams[node]
-	if stream == nil && node.Rows == nil {
+	if stream == nil && node.Rows == nil && !node.Null {
 		data, err = w.pack(v)
 		if err != nil {
 			return err
@@ -309,7 +315,7 @@ func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
 	var err error
 	switch {
 	case idx.unlimited:
-		layout = append(layout, 4, 32, 4, 4, 16, 10)
+		layout = append(layout, 4, 32, 4, 32, 64, 11)
 		if len(idx.entries) > 0 {
 			addr, err = w.extensibleIndex(idx)
 		}
@@ -356,9 +362,21 @@ func (w *writer) fixedIndex(idx chunkIndex) (uint64, error) {
 	return addr, err
 }
 
-const maxDirectChunks = 244 // four inline entries plus six direct blocks
+// Ten doubling-table rows: 62 direct pointers and 17 indirect slots.
+const maxDirectChunks = 4 + 64*(1<<10-1)
 
-var directSizes = []int{16, 32, 32, 32, 64, 64}
+func directBlocks(minSize, rows int) []int {
+	var sizes []int
+	for row := range rows {
+		for range 1 << (row / 2) {
+			sizes = append(sizes, minSize<<((row+1)/2))
+		}
+	}
+	return sizes
+}
+
+var directSizes = directBlocks(64, 10)
+var defaultSizes = directBlocks(16, 4)
 
 func (w *writer) extensibleIndex(idx chunkIndex) (uint64, error) {
 	if len(idx.entries) > maxDirectChunks {
@@ -375,17 +393,18 @@ func (w *writer) extensibleIndex(idx chunkIndex) (uint64, error) {
 	first := 4
 	var blocks []byte
 	var count uint64
-	for i := range 31 {
+	for i := range 79 {
 		if first >= len(idx.entries) {
 			b.u64(Undefined)
 			continue
 		}
 		n := directSizes[i]
-		b.u64(addr + 72 + 18 + 4*uint64(width) + 31*8 + uint64(len(blocks)))
+		b.u64(addr + 72 + 18 + 4*uint64(width) + 79*8 + uint64(len(blocks)))
 		block := append(encoder("EADB\x00"), kind)
 		block.u64(addr)
 		// HDF5 encodes the data block offset relative to its doubling-table row.
-		block.u32([]uint64{0, 48, 112, 144, 368, 432}[i])
+		row := bits.Len(uint((first-4)/64+1)) - 1
+		block.u32(uint64((1<<row-1)*64 + i*n))
 		block, err = idx.records(block, first, n)
 		if err != nil {
 			return 0, err
@@ -394,7 +413,7 @@ func (w *writer) extensibleIndex(idx chunkIndex) (uint64, error) {
 		first += n
 		count++
 	}
-	h := append(encoder("EAHD\x00"), kind, width, 32, 4, 16, 4, 10)
+	h := append(encoder("EAHD\x00"), kind, width, 32, 4, 64, 32, 11)
 	for _, v := range []uint64{0, 0, count, uint64(len(blocks)), uint64(len(idx.entries)), uint64(first), addr + 72} {
 		h.u64(v)
 	}

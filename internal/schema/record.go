@@ -16,6 +16,8 @@ type Recording struct {
 	schema *Schema
 	file   *os.File
 	root   *object
+	plan   *format.Node
+	groups map[*object]*Schema
 }
 
 func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
@@ -30,7 +32,7 @@ func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
 	if err != nil {
 		return nil, err
 	}
-	rec := &Recording{writer: w, file: file, schema: s}
+	rec := &Recording{writer: w, file: file, schema: s, plan: plan, groups: make(map[*object]*Schema)}
 	src, err := rec.source()
 	if err != nil {
 		return nil, err
@@ -83,7 +85,7 @@ func (r *Recording) Append(batch map[string]*format.Values) error {
 		previous[o] = o.shape[0]
 		o.shape[0] += v.Shape[0]
 	}
-	if err := r.schema.validateObject(r.root); err != nil {
+	if err := r.validate(); err != nil {
 		return err
 	}
 	if err := r.writer.Append(batch); err != nil {

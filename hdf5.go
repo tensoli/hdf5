@@ -26,7 +26,6 @@ type (
 	Error     = format.Error
 	Inputs    = schema.Inputs
 	RowSource = format.RowSource
-	Recording = schema.Recording
 )
 
 // Undefined denotes an unlimited maximum extent or absent file address.
@@ -91,4 +90,36 @@ func (s *Schema) Create(f *os.File, in Inputs) error { return s.compiled.Create(
 
 // Begin publishes the initial state to an empty staging file. Serialize
 // operations on the returned recording and finish before publication.
-func (s *Schema) Begin(f *os.File, in Inputs) (*Recording, error) { return s.compiled.Begin(f, in) }
+func (s *Schema) Begin(f *os.File, in Inputs) (*Recording, error) {
+	r, err := s.compiled.Begin(f, in)
+	if err != nil {
+		return nil, err
+	}
+	return &Recording{r}, nil
+}
+
+// Recording manages one caller-owned file. Serialize calls and reads.
+type Recording struct{ rec *schema.Recording }
+
+// Define creates a new group at an absolute path. Input paths start at
+// the group's root. Missing parents are created as plain groups.
+func (r *Recording) Define(path string, definition *Schema, in Inputs) error {
+	if definition == nil {
+		return ErrInvalid
+	}
+	return r.rec.Define(path, definition.compiled, in)
+}
+
+// SetAttributes adds or replaces named attributes together.
+func (r *Recording) SetAttributes(path string, attrs map[string]*Values) error {
+	return r.rec.SetAttributes(path, attrs)
+}
+
+// Append checks the complete row batch before accepting it.
+func (r *Recording) Append(batch map[string]*Values) error { return r.rec.Append(batch) }
+
+// Flush publishes a readable snapshot.
+func (r *Recording) Flush() error { return r.rec.Flush() }
+
+// Finish flushes and validates the recording, leaving the file open.
+func (r *Recording) Finish() error { return r.rec.Finish() }

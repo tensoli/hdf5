@@ -56,7 +56,7 @@ links and attributes, little-endian numerical data, packed compounds,
 fixed and variable strings and variable-length byte sequences. It supports
 contiguous data and full-width row chunks, including decimal scale-offset
 for float64, shuffle and deflate. Fixed arrays use one checksummed block
-with up to 1,048,576 chunks and extensible arrays are limited to 244
+with up to 1,048,576 chunks and new extensible arrays are limited to 65,476
 chunks. The per-chunk limit is 64 MiB. Sparse writes and arbitrary edits
 of existing archives are outside this profile.
 

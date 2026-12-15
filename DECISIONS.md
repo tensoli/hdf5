@@ -1,5 +1,12 @@
 # HDF5 decisions
 
+## 2026-12-15 — Dynamic recording (accepted)
+
+Support schema-checked `Define`, `SetAttributes` and null dataset creation.
+TIS can discover streams late and finalize metadata without predeclaring
+all possible streams or rewriting the recording at close. New groups
+remain subject to their own schema and the recording schema.
+
 ## 2026-12-15 — Prioritize the three applications (accepted)
 
 Build a pure Go reader, writer and verifier with no runtime libhdf5 or cgo.

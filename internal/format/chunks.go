@@ -13,6 +13,7 @@ type chunkReader struct {
 	ds                 *Dataset
 	size               int
 	fixedEntries       *decoder
+	firstEntry         uint64
 	kind, width, count uint64
 }
 
@@ -195,16 +196,27 @@ func (c *chunkReader) openFixed() error {
 
 // Default HDF5 extensible arrays contain four inline entries followed
 // by six directly addressed blocks, then indirect superblocks.
-func (c chunkReader) extensible(i uint64) (chunkRef, error) {
+func (c *chunkReader) extensible(i uint64) (chunkRef, error) {
+	if c.fixedEntries != nil && i >= c.firstEntry && i-c.firstEntry < c.count {
+		d := *c.fixedEntries
+		d.take((i - c.firstEntry) * c.width)
+		return c.entry(&d, c.kind, c.width)
+	}
+	index := i
 	h := c.r.block(c.path, c.ds.Address, 72)
 	h.checksum()
 	h.expect("EAHD\x00")
 	kind, width := h.uint(1), h.uint(1)
-	if !slices.Equal(h.take(5), []byte{32, 4, 16, 4, 10}) {
+	params := h.take(5)
+	sizes, pointers := defaultSizes, uint64(31)
+	if slices.Equal(params, []byte{32, 4, 64, 32, 11}) {
+		sizes, pointers = directSizes, 79
+	} else if !slices.Equal(params, []byte{32, 4, 16, 4, 10}) {
 		h.fail("extensible array parameters", ErrUnsupported)
 	}
 	h.take(32)
-	if i >= h.uint(8) {
+	total := h.uint(8)
+	if i >= total {
 		h.fail("extensible array index", ErrInvalid)
 	}
 	h.take(8)
@@ -212,7 +224,7 @@ func (c chunkReader) extensible(i uint64) (chunkRef, error) {
 	if h.err != nil {
 		return chunkRef{}, h.err
 	}
-	d := c.r.block(c.path, addr, 18+4*width+31*8)
+	d := c.r.block(c.path, addr, 18+4*width+pointers*8)
 	d.checksum()
 	d.expect("EAIB\x00")
 	if d.uint(1) != kind || d.uint(8) != c.ds.Address {
@@ -227,7 +239,8 @@ func (c chunkReader) extensible(i uint64) (chunkRef, error) {
 	}
 	d.take(4 * width)
 	i -= 4
-	for _, n := range []uint64{16, 32, 32, 32, 64, 64} {
+	for _, size := range sizes {
+		n := uint64(size)
 		next := d.uint(8)
 		if i < n {
 			b := c.r.block(c.path, next, 22+n*width)
@@ -236,7 +249,14 @@ func (c chunkReader) extensible(i uint64) (chunkRef, error) {
 			if b.uint(1) != kind || b.uint(8) != c.ds.Address {
 				b.fail("extensible data block owner", ErrInvalid)
 			}
-			b.take(4 + i*width)
+			b.take(4)
+			if b.err != nil {
+				return chunkRef{}, b.err
+			}
+			cache := b
+			c.fixedEntries = &cache
+			c.firstEntry, c.count, c.kind, c.width = index-i, min(n, total-(index-i)), kind, width
+			b.take(i * width)
 			return c.entry(&b, kind, width)
 		}
 		i -= n

@@ -1,0 +1,199 @@
+package schema
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/tensoli/hdf5/internal/format"
+)
+
+func (r *Recording) validate() error {
+	if err := r.schema.validateObject(r.root); err != nil {
+		return err
+	}
+	for group, spec := range r.groups {
+		if err := spec.validateObject(group); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func names(path string) ([]string, error) {
+	if path == "/" {
+		return nil, nil
+	}
+	if len(path) > 65536 || !strings.HasPrefix(path, "/") || strings.Count(path, "/") > 128 {
+		return nil, format.ErrInvalid
+	}
+	parts := strings.Split(path[1:], "/")
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." || strings.ContainsRune(part, 0) {
+			return nil, format.ErrInvalid
+		}
+	}
+	return parts, nil
+}
+
+// Project a new node without rereading or rewriting the rest of the recording.
+func plannedValue(kind string, v *format.Values, null bool) (*object, error) {
+	if v == nil || v.Type.Size == 0 {
+		return nil, format.ErrInvalid
+	}
+	if err := format.CheckType(v.Type); err != nil {
+		return nil, err
+	}
+	shape := append([]uint64{}, v.Shape...)
+	o := valueObject(kind, v.Type, format.Dataspace{Shape: shape, Null: null})
+	if null {
+		return o, nil
+	}
+	size, err := format.ByteSize(v.Type.Size, shape, 64<<20)
+	if err != nil {
+		return nil, err
+	}
+	if v.Type.Variable || v.Type.Class == "vlen" {
+		if len(v.Variable) != size/16 {
+			return nil, format.ErrInvalid
+		}
+	} else if len(v.Raw) != size {
+		return nil, format.ErrInvalid
+	}
+	if o.scalar() {
+		switch {
+		case v.Type.Class != "string":
+			o.value, err = scalar(v.Type, v.Raw)
+		case v.Type.Variable:
+			o.value = string(v.Variable[0])
+		default:
+			var text []string
+			text, err = v.Strings()
+			if err == nil {
+				o.value = text[0]
+			}
+		}
+	}
+	return o, err
+}
+
+func plannedObject(n *format.Node, depth int) (*object, error) {
+	if depth > 128 {
+		return nil, format.ErrLimit
+	}
+	o := &object{kind: "group", value: map[string]any{}}
+	if n.Data != nil {
+		var err error
+		o, err = plannedValue("dataset", n.Data, n.Null)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		for key, child := range n.Children {
+			v, err := plannedObject(child, depth+1)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", key, err)
+			}
+			o.value.(map[string]any)[key] = v
+		}
+	}
+	o.attrs = make(map[string]*object)
+	for key, v := range n.Attrs {
+		attr, err := plannedValue("attribute", v, false)
+		if err != nil {
+			return nil, fmt.Errorf("@%s: %w", key, err)
+		}
+		o.attrs[key] = attr
+	}
+	return o, nil
+}
+
+func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
+	parts, err := names(path)
+	if err != nil || len(parts) == 0 || spec == nil || spec.schema == nil || len(in.Rows) > 0 {
+		return fmt.Errorf("%s: invalid group definition", path)
+	}
+	parent, node := r.root, r.plan
+	i := 0
+	for i < len(parts) && parent.children[parts[i]] != nil {
+		node = node.Children[parts[i]]
+		parent = parent.children[parts[i]]
+		i++
+	}
+	if i == len(parts) || parent.kind != "group" {
+		return fmt.Errorf("%s: already defined or not a group", path)
+	}
+	plan, err := spec.Plan(in)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for j := len(parts) - 1; j > i; j-- {
+		plan = &format.Node{Children: map[string]*format.Node{parts[j]: plan}}
+	}
+	child, err := plannedObject(plan, i+1)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	child.project()
+	group := child
+	for _, name := range parts[i+1:] {
+		group = group.children[name]
+	}
+	key := parts[i]
+	parent.children[key] = child
+	parent.value.(map[string]any)[key] = child.value
+	r.groups[group] = spec
+	if err = r.validate(); err == nil {
+		err = r.writer.Attach(node, key, "/"+strings.Join(parts[:i+1], "/"), plan)
+	}
+	if err != nil {
+		delete(parent.children, key)
+		delete(parent.value.(map[string]any), key)
+		delete(r.groups, group)
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func (r *Recording) SetAttributes(path string, attrs map[string]*format.Values) error {
+	parts, err := names(path)
+	if err != nil {
+		return err
+	}
+	o, node := r.root, r.plan
+	for _, name := range parts {
+		o = o.children[name]
+		if o == nil {
+			return fmt.Errorf("%s: unknown object", path)
+		}
+		node = node.Children[name]
+	}
+	next := make(map[string]*object, len(o.attrs)+len(attrs))
+	maps.Copy(next, o.attrs)
+	owned := make(map[string]*format.Values, len(attrs))
+	for name, v := range attrs {
+		a, err := plannedValue("attribute", v, false)
+		if err != nil {
+			return fmt.Errorf("%s/@%s: %w", strings.TrimSuffix(path, "/"), name, err)
+		}
+		next[name] = a
+		copyValue := *v
+		copyValue.Shape = slices.Clone(v.Shape)
+		copyValue.Raw = slices.Clone(v.Raw)
+		copyValue.Variable = slices.Clone(v.Variable)
+		for i, b := range v.Variable {
+			copyValue.Variable[i] = slices.Clone(b)
+		}
+		owned[name] = &copyValue
+	}
+	old := o.attrs
+	o.attrs = next
+	if err = r.validate(); err == nil {
+		err = r.writer.SetAttributes(node, owned)
+	}
+	if err != nil {
+		o.attrs = old
+	}
+	return err
+}

@@ -9,6 +9,65 @@ import (
 	"github.com/tensoli/hdf5/internal/format"
 )
 
+func TestDynamicRecording(t *testing.T) {
+	s := compile(t, `{"properties":{"ms":{"kind":"group"}},"additionalProperties":false,"attributes":{"properties":{"status":{"dtype":"uint8","maximum":2}}}}`)
+	group := compile(t, `{"required":["missing","data"],"properties":{"missing":{"dtype":"uint8","shape":null},"data":{"dtype":"uint8","shape":["N"],"storage":{"chunks":[1],"unlimited":["N"]}}}}`)
+	f, err := os.CreateTemp(t.TempDir(), "dynamic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := s.Begin(f, Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Inputs{Dimensions: map[string]uint64{"N": 0}}
+	const path = "/ms/function/1"
+	if r.Define("/wrong", group, in) == nil {
+		t.Fatal("accepted unknown group")
+	}
+	if err = r.Define(path, group, in); err != nil {
+		t.Fatal(err)
+	}
+	if r.Define(path, group, in) == nil {
+		t.Fatal("accepted duplicate group")
+	}
+	dt := format.Datatype{Class: "uint", Size: 1}
+	rows := bytes.Repeat([]byte{42}, 5000)
+	if err = r.Append(map[string]*format.Values{path + "/data": {Type: dt, Shape: []uint64{5000}, Raw: rows}}); err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	status := &format.Values{Type: dt, Raw: []byte{3}}
+	if r.SetAttributes("/", map[string]*format.Values{"status": status}) == nil {
+		t.Fatal("accepted invalid status")
+	}
+	status.Raw[0] = 2
+	if err = r.SetAttributes("/", map[string]*format.Values{"status": status}); err != nil {
+		t.Fatal(err)
+	}
+	status.Raw[0] = 3
+	if err = r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	src := source(t, f.Name())
+	m, err := format.Inspect(src, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _ := m.Lookup("/")
+	null, err := m.Lookup(path + "/missing")
+	if err != nil || !null.Dataset.Space.Null || !bytes.Equal(root.Attributes["status"].Raw, []byte{2}) {
+		t.Fatal(err, root.Attributes)
+	}
+	v, err := m.Read(src, path+"/data", nil, 1<<20)
+	if err != nil || !bytes.Equal(v.Raw, rows) {
+		t.Fatal(err)
+	}
+}
+
 func TestRecording(t *testing.T) {
 	s := compile(t, `{"required":["x","time","raw"],"dimensions":{"N":{"maximum":6}},
 	"properties":{

@@ -115,6 +115,45 @@ func (rec *Recording) status() error {
 	return nil
 }
 
+// Attach installs a prevalidated subtree. Any failure while materializing
+// initial chunks is terminal, just as it is during Append.
+func (rec *Recording) Attach(parent *Node, name, path string, child *Node) error {
+	if err := rec.status(); err != nil {
+		return err
+	}
+	if parent.Data != nil || parent.Children[name] != nil || !validName(name) {
+		return ErrInvalid
+	}
+	if err := rec.prepare(path, child, strings.Count(path, "/")); err != nil {
+		rec.failed = err
+		return err
+	}
+	parent.Children[name] = child
+	rec.dirty = true
+	return nil
+}
+
+func (rec *Recording) SetAttributes(n *Node, attrs map[string]*Values) error {
+	if err := rec.status(); err != nil {
+		return err
+	}
+	if len(attrs) == 0 {
+		return ErrInvalid
+	}
+	for name, v := range attrs {
+		if !validName(name) || v == nil {
+			return ErrInvalid
+		}
+	}
+	delete(rec.w.fixed, n)
+	if n.Attrs == nil {
+		n.Attrs = make(map[string]*Values)
+	}
+	maps.Copy(n.Attrs, attrs)
+	rec.dirty = true
+	return nil
+}
+
 // Append preflights every participating stream before any file or buffer
 // changes. Validation errors are retryable; ambiguous write errors are not.
 func (rec *Recording) Append(batch map[string]*Values) error {

@@ -255,6 +255,9 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 		if err := in.dataset(path, doc, node); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
+		if attr && node.Null {
+			return nil, fmt.Errorf("%s: null attributes: %w", path, format.ErrUnsupported)
+		}
 	} else if attr || doc["dtype"] != nil || doc["storage"] != nil {
 		return nil, fmt.Errorf("%s: expected group", path)
 	}
@@ -328,9 +331,23 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 	if err != nil {
 		return err
 	}
-	axes, err := parseShape(doc["shape"])
-	if err != nil || axes == nil {
+	rawShape, present := doc["shape"]
+	axes, err := parseShape(rawShape)
+	if err != nil || !present {
 		return errors.New("creation needs a concrete shape")
+	}
+	if axes == nil {
+		_, hasDefault := doc["default"]
+		if hasDefault || doc["storage"] != nil || in.Values[path] != nil {
+			return errors.New("null dataset cannot have values or storage")
+		}
+		dt, err := concrete(t)
+		if err != nil {
+			return err
+		}
+		node.Data = &format.Values{Type: dt}
+		node.Null = true
+		return nil
 	}
 	shape, err := resolve(axes, in.Dimensions)
 	if err != nil {
