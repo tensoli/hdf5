@@ -10,7 +10,8 @@ schemas. The first release targets three Tensoli applications:
 | TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
 | TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
 
-**Status:** Phase 8 application integration in progress. The `hdf5` package
+**Status:** TIS, TUP and TOM integrations [verified offline](verification.md).
+The `hdf5` package
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
@@ -115,7 +116,7 @@ utilities at runtime. Choose the initial set of encodings from real TIS and
 TUP files and the needs of all three applications. Support typed reads and
 writes, partial reads, extendible datasets and coordinated appends.
 
-The current producers use some older structures. `h5repack --latest` alone
+Earlier producers used some older structures. `h5repack --latest` alone
 retained most v1 chunk indexes in the fixture corpus. See the
 [conversion results](compatibility.md#conversion-experiment) before repacking.
 Broad legacy support, arbitrary file restructuring and schema inference

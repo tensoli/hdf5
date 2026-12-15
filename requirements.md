@@ -99,7 +99,6 @@ via `TOM_TEST_HDF5_RUN`. Temporary tests exercised TOM's existing open,
 metadata traversal and preview paths (budgets 0 and 512) on all six files.
 This did not validate all six against application-specific shared schemas.
 
-Before replacement, measure sustained append rate, active-read latency,
-finalization time and peak memory against the existing applications on
-representative long runs. The small offline fixtures establish correctness
-cases, not throughput targets or power-loss guarantees.
+See the [integration results and performance measurements](verification.md).
+The small offline fixtures establish correctness cases, not throughput
+targets or power-loss guarantees.

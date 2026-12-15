@@ -10,8 +10,8 @@ object headers v2 and layout messages v3.
 `internal/format.Inspect` reads superblock v2/v3 with 8-byte offsets and
 lengths, including a leading user block. It verifies metadata checksums,
 follows v2 object header continuations and visits each hard-linked address
-once. It identifies soft and external links without following them. Local
-soft-link resolution for TOM validation is pending.
+once. It identifies soft and external links without following them.
+Lookup and validation resolve local soft links with bounded traversal.
 
 The six original fixtures contain 178 distinct objects. Their hierarchies
 and corresponding converted copies have been checked against `h5dump`.
@@ -34,7 +34,8 @@ Preview skips payload reads for oversized arrays and complex types.
 
 - Storage: compact, contiguous, v1 chunk B-trees, single and implicit
   chunks, unpaged fixed arrays and default extensible arrays through the
-  six direct data blocks. Indirect extensible arrays, v2 chunk B-trees,
+  six direct data blocks, plus the writer's 62-direct-block profile.
+  Indirect extensible arrays, v2 chunk B-trees,
   paged arrays and missing chunks requiring fill synthesis are unsupported.
 - Filters: per-chunk masks, deflate, shuffle, Fletcher32 and TUP's
   decimal scale-offset encoding for little-endian float64. Other
@@ -123,11 +124,10 @@ Inspect the layout message and index type, not just the superblock.
 HDF5 2.3.0 emits layout **v5** for the explicitly rechunked TUP PDA
 datasets, including both single-chunk and fixed-array cases.
 
-## Decision needed
+## Compatibility policy
 
-**Recommend reading the observed older structures and writing modern files.**
+Read the observed producer structures and write modern files.
 This covers original archives without changing TOM's stored bytes or
 requiring a conversion utility at runtime. Limit legacy work to the
-encodings above. The simpler reader alternative requires externally
-rewriting archives, checking each resulting layout and keeping originals
-for provenance. It would not directly read today's producer files.
+encodings above. Repack outdated synthetic application fixtures and
+check the resulting layouts independently.
