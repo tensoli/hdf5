@@ -1,4 +1,63 @@
-# HDF5 compatibility study
+# HDF5 compatibility
+
+## Support matrix
+
+The library reads a subset of HDF5 and writes a modern profile. Original
+TIS and TUP files in the [fixture inventory](../testdata/README.md) need
+no conversion. **Read** includes inspection and selected payload reads.
+**Create** means `Schema.Create` on an empty file. **Record** includes
+initialization and snapshots; only eligible datasets grow. **Validate**
+describes what the schema can require, not everything the reader checks.
+
+| Feature | Read | Create | Record | Validate |
+|---|---|---|---|---|
+| Superblock, user block | v2/v3, 8-byte addresses and lengths, optional prefix | v3, no prefix | Same | Readable root, no version constraint |
+| Object headers | v2 with continuations | v2 | v2 | Object kind |
+| Groups and attributes | Compact, dense; legacy symbol-table groups | Compact or dense automatically | Same, including late groups and attribute edits | Names, patterns, required children and attributes |
+| Tracked creation order | Links and attributes | Explicit ordered lists | Preserved across edits | No order constraint |
+| Hard aliases, cycles, soft and external links | Graph; local lookup only | All four | No additional links | Local resolved paths; no external traversal |
+| Scalar, simple and null dataspaces | Yes | Yes except null attributes | Same | Rank, current extents, relationships, null vs empty |
+| Maximum dimensions | Fixed, finite maxima and unlimited | Current or unlimited per axis | Grow leading unlimited axis only | Current shape only |
+| Numbers | Signed/unsigned, IEEE float, both byte orders | 8–64 bit standard integers, float32/64 | Same | Class, width, scalar value; not byte order |
+| Half precision and bitfields | Packed; scalar float16 validation | No | No | Physical type |
+| Strings | Fixed and variable | ASCII and UTF-8 | Same | Charset, length, scalar value |
+| Compound, enum, array, opaque | Packed data, field projection | Yes, with variable-field limits below | Same for eligible types | Recursive structural constraints, opaque size/tag |
+| Variable-length sequences | Bytes, typed and nested | Yes | Yes | Base type, not elements |
+| Committed datatypes | Local hard-linked definitions | Yes | No | Identity or structural match |
+| Object references | Standard 8-byte, including null | Local hard targets | No | Type; no general target constraint |
+| Dimension scales | Labels, attachments and reverse references | Yes | No | Name, labels, ordered associations |
+| Layout messages | v3/v4 and chunked v5 | Contiguous or chunked | Fixed or chunked, growth requires chunks | No layout constraint |
+| Chunk indexes | Single, implicit, fixed/extensible arrays, v1/v2 trees | Automatic modern subset below | Same | No index constraint |
+| Sparse regions | Defined/default fills | Omit unwritten regions and fill-only tiles | Same | Scalar values only, not allocation |
+| Shuffle, deflate, Fletcher32 | Per-chunk masks and verification | Optional pipeline | Same | No filter constraint or whole-file checksum scan |
+| Scale-offset | Little-endian float64 decimal profile | 0–15 digits, default fill | Same | No precision constraint |
+| Data access | Whole datasets, rectangular and strided selections, complete attributes | Packed values or fixed row sources | Coordinated full-row batches | Scalar constraints and array metadata |
+
+### Outside the supported profile
+
+- **Encodings:** superblocks v0/v1, v1 object headers, legacy compound
+  encodings, layout v1/v2, virtual datasets, filtered metadata heaps and
+  shared-message tables. Reading legacy group indexes does not imply
+  general support for legacy files.
+- **Values:** HDF5 time, region and generalized references, non-IEEE floats,
+  arbitrary bit precision and custom numeric conversions. No general
+  nonempty variable-length members inside written compound records.
+- **Filters:** no plugin loader, SZIP, N-bit, integer scale-offset or
+  arbitrary custom pipelines. An unknown active filter fails decoding;
+  metadata inspection alone does not prove the data can be read.
+- **Operations:** no arbitrary point lists, unions of hyperslabs, in-place
+  archive editing, external raw storage access, virtual file drivers,
+  MPI/parallel HDF5, SWMR protocol or transaction recovery. Callers
+  serialize snapshot access and inspect again after a flush.
+- **Validation:** no array element predicates or schema references. See
+  [schema limits](schema.md#validation) and [recording limits](schema.md#recording).
+
+The tables describe implemented paths, not certification of every combination.
+Independent checks cover the files and operations listed below. Other
+producer versions, arbitrary filter combinations, nonstandard index
+parameters and cross-platform performance remain unverified.
+
+## Reference coverage
 
 The profile below is based on the
 [six original files](../testdata/README.md) and their repacked copies using
@@ -7,9 +66,12 @@ object headers v2 and layout messages v3.
 
 ## NetCDF-4
 
-Initial [reference corpus](../testdata/README.md#netcdf-4), generated with
+The [reference corpus](../testdata/README.md#netcdf-4) was generated with
 NetCDF 4.10.1 and HDF5 2.3.0. The seven checked-in CDL cases produced
-superblock v2. These are reader observations, not writer acceptance.
+superblock v2. The table describes reads; rewrite comparisons follow.
+Coverage includes the HDF5-based classic and enhanced models. Applications
+provide NetCDF conventions. There is no NetCDF API, automatic convention
+inference or support for the separate CDF-1, CDF-2 and CDF-5 binary formats.
 
 | Case | Observed result |
 |---|---|
@@ -139,12 +201,10 @@ using `h5diff` and `h5dump`. TUP uses seven decimal places.
 
 PDA writes apply floating-point decimal scale-offset (filter 6, precision
 7), shuffle (2, element size 8), then deflate (1, level 4). Decode in
-reverse order respecting per-chunk filter masks. Existing TUP uses
-`scigolib/hdf5` at `a213454cd865` for graph storage and native HDF5 for
-PDA data and attributes. The [upstream Go library](https://github.com/scigolib/hdf5)
-demonstrates bounded random access and chunk iteration but documents missing
-scale-offset decoding and limitations with hard-link cycles. Both matter
-here. No library dependency has been selected.
+reverse order respecting per-chunk filter masks. The original TUP producer
+used `scigolib/hdf5` at `a213454cd865` for graphs and native HDF5 for PDA
+data and attributes. See [offline integration results](verification.md)
+for the shared Go implementation.
 
 ## Conversion experiment
 
@@ -190,5 +250,5 @@ datasets, including both single-chunk and fixed-array cases.
 Read the observed producer structures and write modern files.
 This covers original archives without changing TOM's stored bytes or
 requiring a conversion utility at runtime. Limit legacy work to the
-encodings above. Repack outdated synthetic application fixtures and
-check the resulting layouts independently.
+encodings above. Application tests generate synthetic files with the shared
+library. Independent producer and converted references remain in this module.

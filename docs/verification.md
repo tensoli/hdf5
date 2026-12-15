@@ -31,28 +31,7 @@ use loopback or generated data. No live instrument or service was involved.
   PDA and profile values were `[1,-2]` and `[4,0]`. Deliberate mismatches
   reported `/pda/scan` and `/ms/function/1/continuum/sample_type`.
 
-## Performance observations
-
-Single offline runs using identical synthetic input for each implementation.
-Timings exclude compilation. RSS is the maximum for the whole test process
-from `/usr/bin/time -l`, including setup. These are observations, not targets.
-
-| Operation | Previous | Go |
-| --- | ---: | ---: |
-| TIS append 5,000 scans | 825 ms | 399 ms |
-| TIS active read of last ten scans | 0.47 ms | 16.49 ms |
-| TIS close after active read | 5.03 ms | 7.55 ms |
-| TIS peak RSS | 34.6 MiB | 24.1 MiB |
-| TIS output | 15.3 MiB | 12.0 MiB |
-| TUP publish and verify 128 MiB PDA spool | 992 ms | 296 ms |
-| TUP peak RSS | 169.1 MiB | 32.0 MiB |
-
-TIS used a four-function method, one emitting continuum function,
-512 uint16 samples and 1,356 raw bytes per scan. The Go active read
-includes publishing a synced snapshot and inspecting its metadata.
-Repeated dirty snapshots add metadata and padded tails to the file.
-TUP used 32,768 rows of 512 float64 values with a repeated sine pattern.
-Compression time and size depend on signal content.
+See [application timings, memory and output sizes](performance.md#application-measurements).
 
 Short fuzz runs exercised metadata inspection, binary fields and
 scale-offset decoding. The [format limits](compatibility.md) and

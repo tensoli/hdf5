@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tensoli HDF5 definition",
+  "type": "object",
+  "$ref": "#/$defs/node",
+  "$defs": {
+    "node": {
+      "$dynamicAnchor": "meta",
+      "$ref": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "$schema": {"const": "https://json-schema.org/draft/2020-12/schema"},
+        "$ref": false, "$dynamicRef": false, "$recursiveRef": false,
+        "items": false, "prefixItems": false, "additionalItems": false,
+        "unevaluatedItems": false, "uniqueItems": false, "contains": false,
+        "minContains": false, "maxContains": false,
+        "const": {"not": {"type": "array"}},
+        "enum": {"items": {"not": {"type": "array"}}},
+        "kind": {"enum": ["group", "dataset", "attribute", "datatype"]},
+        "attributes": {"$ref": "#/$defs/mapping"},
+        "dimensions": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/name"},
+          "additionalProperties": {"$ref": "#/$defs/mapping"}
+        },
+        "dtype": {
+          "oneOf": [
+            {"$ref": "#/$defs/inline"},
+            {
+              "type": "object", "required": ["committed"], "additionalProperties": false,
+              "properties": {"committed": {"$ref": "#/$defs/path", "maxLength": 65536}}
+            }
+          ]
+        },
+        "shape": {
+          "type": ["null", "array"], "maxItems": 32,
+          "items": {"anyOf": [{"$ref": "#/$defs/extent"}, {"$ref": "#/$defs/expression"}, {"const": "*"}]}
+        },
+        "storage": {"$ref": "#/$defs/storage"},
+        "scale": {"$ref": "#/$defs/text"},
+        "axes": {
+          "type": "array", "maxItems": 32,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "label": {"$ref": "#/$defs/text"},
+              "scales": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/path"}}
+            }
+          }
+        }
+      },
+      "dependentSchemas": {
+        "scale": {
+          "$ref": "#/$defs/scaled",
+          "properties": {"axes": {"items": {"properties": {"scales": {"maxItems": 0}}}}}
+        },
+        "axes": {"$ref": "#/$defs/scaled"},
+        "storage": {
+          "properties": {"kind": {"const": "dataset"}},
+          "allOf": [
+            {
+              "if": {"properties": {"storage": {"required": ["chunks"]}}},
+              "then": {"required": ["shape"], "properties": {"shape": {"type": "array", "minItems": 1}}}
+            },
+            {
+              "if": {"properties": {"storage": {"required": ["scale_offset"]}}},
+              "then": {"required": ["dtype"], "properties": {"dtype": {"const": "float64"}}}
+            }
+          ]
+        }
+      },
+      "if": {"type": "object", "required": ["kind"], "properties": {"kind": {"const": "datatype"}}},
+      "then": {"properties": {"shape": false, "dtype": {"$ref": "#/$defs/inline"}}}
+    },
+    "mapping": {"type": "object", "$ref": "#/$defs/node"},
+    "scaled": {"properties": {"kind": {"const": "dataset"}, "shape": {"type": "array"}}},
+    "text": {"type": "string", "pattern": "^[^\u0000]*$"},
+    "path": {
+      "type": "string", "pattern": "^(/[^/\u0000]+)+$",
+      "not": {"pattern": "/\\.{1,2}(/|$)"}
+    },
+    "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$"},
+    "expression": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*([+-][0-9]+)?$"},
+    "extent": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "positive": {"$ref": "#/$defs/extent", "minimum": 1},
+    "integerType": {"enum": ["integer", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"]},
+    "class": {
+      "anyOf": [
+        {"$ref": "#/$defs/integerType"},
+        {"enum": ["number", "float", "float16", "float32", "float64", "string", "bitfield", "time", "reference", "opaque", "compound", "enum", "vlen", "array"]}
+      ]
+    },
+    "inline": {
+      "oneOf": [
+        {"$ref": "#/$defs/class"},
+        {
+          "type": "object", "required": ["type"],
+          "properties": {"type": {"$ref": "#/$defs/class"}},
+          "unevaluatedProperties": false,
+          "allOf": [
+            {
+              "if": {"properties": {"type": {"const": "string"}}},
+              "then": {"properties": {
+                "charset": {"enum": ["ascii", "utf8"]},
+                "length": {"anyOf": [{"const": "variable"}, {"$ref": "#/$defs/positive", "maximum": 9223372036854775807}]}
+              }}
+            },
+            {
+              "if": {"properties": {"type": {"const": "opaque"}}},
+              "then": {"properties": {
+                "size": {"$ref": "#/$defs/positive", "maximum": 4294967295},
+                "tag": {"$ref": "#/$defs/text", "maxLength": 248}
+              }}
+            },
+            {
+              "if": {"properties": {"type": {"const": "compound"}}},
+              "then": {"properties": {
+                "fields": {"type": "object", "additionalProperties": {"$ref": "#/$defs/inline"}},
+                "additionalFields": {"type": "boolean"}
+              }}
+            },
+            {
+              "if": {"properties": {"type": {"enum": ["vlen", "array"]}}},
+              "then": {"properties": {"base": {"$ref": "#/$defs/inline"}}}
+            },
+            {
+              "if": {"properties": {"type": {"const": "array"}}},
+              "then": {"properties": {
+                "shape": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/positive"}}
+              }}
+            },
+            {
+              "if": {"properties": {"type": {"const": "enum"}}},
+              "then": {"properties": {
+                "base": {"anyOf": [
+                  {"$ref": "#/$defs/integerType"},
+                  {"$ref": "#/$defs/inline", "type": "object", "properties": {"type": {"$ref": "#/$defs/integerType"}}}
+                ]},
+                "members": {"type": "object", "additionalProperties": {
+                  "type": "integer", "minimum": -9223372036854775808, "maximum": 18446744073709551615
+                }}
+              }}
+            }
+          ]
+        }
+      ]
+    },
+    "storage": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "chunks": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "items": {"anyOf": [{"$ref": "#/$defs/positive"}, {"$ref": "#/$defs/expression"}]}
+        },
+        "unlimited": {
+          "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+          "items": {"$ref": "#/$defs/name"}
+        },
+        "deflate": {"type": "integer", "minimum": 0, "maximum": 9},
+        "scale_offset": {"type": "integer", "minimum": 0, "maximum": 15},
+        "shuffle": {"type": "boolean"},
+        "fletcher32": {"type": "boolean"},
+        "fill": {"not": {"type": "null"}}
+      },
+      "dependentRequired": {"unlimited": ["chunks"], "deflate": ["chunks"], "scale_offset": ["chunks"]},
+      "dependentSchemas": {"scale_offset": {"properties": {"fill": false}}},
+      "if": {"not": {"properties": {"shuffle": {"const": false}, "fletcher32": {"const": false}}}},
+      "then": {"required": ["chunks"]}
+    }
+  }
+}

@@ -1,10 +1,33 @@
-# HDF5 validation
+# HDF5 schema reference
 
-`internal/schema` accepts the parsed mapping under TOM's
+`hdf5.Compile` accepts the parsed mapping under TOM's
 `representations.hdf5`. The application selects the bound type revision,
 parses YAML or JSON and supplies the file. Validation is read-only and
 offline. The [SIR example](../internal/schema/testdata/sir.json) is the same
 schema used in TOM's documentation, serialized as JSON.
+
+## Checking a definition
+
+Validate the definition itself against [schema.json](schema.json) with a
+Draft 2020-12 validator supporting dynamic references. Supply the unwrapped
+mapping, not the surrounding TOM document. For YAML, resolve aliases and
+convert to JSON-compatible values first. Associate the meta-schema in the
+editor rather than setting `$schema` to its filename: the only supported
+`$schema` value in a definition is `https://json-schema.org/draft/2020-12/schema`.
+
+For example, `{"properties":{"x":{"dtype":"float32","shape":["N"]}}}`
+is valid. Changing `dtype` to `float128` fails at the nested definition.
+The meta-schema applies the standard draft recursively, including under
+`attributes` and `dimensions`. As in JSON Schema, unknown annotations
+are allowed; datatype, axis and storage options are closed sets.
+
+Always call `Compile` as well. It checks relationships such as equal chunk
+and dataset rank, membership of unlimited names, integer syntax and byte
+limits. Creation additionally resolves names, shapes, values, fill types and
+link targets. A valid constraint need not describe a file that can be created.
+`Schema.Validate` checks an HDF5 source, not the definition.
+
+## Validation
 
 An empty mapping checks the superblock and root group. A nonempty mapping
 validates the root using JSON Schema Draft 2020-12 with format assertions.
@@ -20,6 +43,8 @@ Use `required` for mandatory children. The HDF5 validation keywords are:
 | `attributes` | Separate schema over native attributes on groups, datasets or named types. |
 | `scale` | Mark a dataset as a dimension scale and specify its name. |
 | `axes` | Ordered axis labels and attached scale paths, one mapping per dimension. |
+| `storage` | [Dataset creation settings](#creation); physical layout is not a validation constraint. |
+| `default` | Initial literal for creation, not an equality test. Use `const` to constrain a scalar. |
 
 Numerical and string scalars support value constraints. Arrays use metadata
 only: `minItems` and `maxItems` check the first extent. Array element checks,
@@ -31,6 +56,42 @@ The [format limits](compatibility.md#metadata-reader) apply. Validation
 limits metadata reads to 64 MiB, path depth to 128, projected objects and
 attributes to one million, and scalar dataset strings to 1 MiB. It does not
 decode arbitrary array elements or verify payload integrity.
+
+`properties` does not imply `required`. Use `additionalProperties: false`
+to close a group or attribute namespace. Standard composition and conditions
+such as `allOf`, `anyOf`, `oneOf`, `not` and `if`/`then`/`else` constrain
+the projected instance. Groups project as objects, numerical and string
+scalars as values, arrays as empty array markers and scalar compounds as
+empty objects. Use `dtype.fields` to constrain compound members.
+`$ref`, `$dynamicRef`, `$recursiveRef`, `items`, `prefixItems`, `additionalItems`,
+`unevaluatedItems`, `contains`, `minContains`, `maxContains` and `uniqueItems`
+are unsupported in definitions.
+
+Shapes have at most 32 axes. Names match `[A-Za-z_][A-Za-z_0-9]*`;
+`N-1` and `N+1` use signed integer offsets. Validation infers `N` from
+the observed extent minus the offset and requires all uses in scope to
+agree. `"*"` matches one arbitrary extent without binding it. Omit `shape`
+to leave rank unconstrained. Creation requires an explicit shape and
+`Inputs.Dimensions` for each symbol, including those used only in chunks.
+
+## Datatypes
+
+Write a class name directly or use `{type: ...}` with optional constraints.
+Omitted details are unconstrained during validation. Nested types are inline.
+
+| `dtype` example | Meaning and creation requirements |
+|---|---|
+| `int16`, `uint64`, `float32` | Signed and unsigned integers at 8, 16, 32 or 64 bits; writable IEEE floats at 32 or 64 bits. Byte order is not a schema constraint. |
+| `integer`, `float`, `number` | Any integer, any float, or either. Supply concrete `Values.Type` to write. |
+| `float16`, `bitfield`, `time` | Recognized constraint names, not writable. Half precision and bitfields have reader support; HDF5 time encoding is unsupported. |
+| `{type: string, length: 24, charset: ascii}` | Positive fixed byte length or `variable`; `ascii` or `utf8`. Creation defaults to variable UTF-8. |
+| `{type: enum, base: int8, members: {low: -1, high: 1}}` | Require the specified member values. Use a concrete integer base and representable members for creation. |
+| `{type: array, base: float64, shape: [3, 2]}` | Fixed array **per element**; 1–32 positive dimensions separate from the dataset shape. |
+| `{type: compound, fields: {id: uint32, xy: {type: array, base: float32, shape: [2]}}, additionalFields: false}` | Match by field name, independent of padding and order. Extra fields are allowed by default. Creation needs concrete fields. |
+| `{type: vlen, base: int32}` | [Variable-length sequences](#variable-length-sequences) with a common element type. |
+| `reference` | [Object references](#object-references), not dataset regions. |
+| `{type: opaque, size: 2, tag: token}` | [Opaque bytes](#opaque-values) per element. |
+| `{committed: /series}` | [Named type identity](#committed-datatypes), only at the outer `dtype` level. |
 
 ## Opaque values
 
@@ -112,6 +173,21 @@ with default zero fill and finite values. This is lossy: values within one
 quantum of zero encode as zero. Omit this key for lossless storage.
 Numeric `fill` initializes missing values; a scalar `default` can
 initialize a dataset or attribute. Explicit values take precedence.
+
+For the example above, after parsing the mapping into `doc`:
+
+```go
+s, err := hdf5.Compile(doc)
+if err != nil { return err }
+in := hdf5.Inputs{Dimensions: map[string]uint64{"N": 0, "C": 3}}
+return s.Create(f, in) // f is an empty, writable and readable *os.File
+```
+
+Use `Inputs.Values["/intensity"]` for packed row-major data and
+`Inputs.Values["/intensity/@units"]` to override the attribute default.
+`Rows` is an alternative for fixed arrays without heap values or references.
+Unused value and row paths are errors. `Links`, `LinkOrder` and
+`AttributeOrder` are runtime inputs, not schema keywords.
 
 `Schema.Create` accepts `Inputs.Links` for additional links in existing
 groups. Use keyed `Inputs` literals. For example, given a group `/1`
@@ -341,7 +417,7 @@ Do not supply both `Rows` and `Values` for a path.
 
 ## Recording
 
-`internal/schema` starts a recording with `Begin` on a fresh caller-owned
+`Schema.Begin` starts a recording on a fresh caller-owned
 file. The initial state must pass validation. `Append` takes a batch of
 absolute dataset paths and typed row arrays. The leading axis grows;
 the other axes and physical type must match. Streams sharing a dimension

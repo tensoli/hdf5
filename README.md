@@ -50,8 +50,8 @@ before shuffle and deflate.
 The [recorder](docs/schema.md#recording) checks coordinated append batches and
 publishes readable snapshots on flush. See [reader limits](docs/compatibility.md#dataset-reader).
 
-See the [application requirements](docs/requirements.md), [compatibility
-study](docs/compatibility.md) and [decision log](DECISIONS.md) for scope.
+See the [compatibility matrix](docs/compatibility.md), [performance measurements](docs/performance.md),
+[application requirements](docs/requirements.md) and [decision log](DECISIONS.md).
 
 Reading and creating [NetCDF-4-compatible HDF5 files](docs/compatibility.md#netcdf-4)
 is an additional target, currently **partial**. Applications supply the
@@ -134,6 +134,7 @@ go test ./internal/format -fuzz FuzzFields -fuzztime 10s
 go test ./internal/format -fuzz FuzzInspect -fuzztime 10s
 go test ./internal/format -fuzz FuzzScaleOffset -fuzztime 10s
 go test ./internal/format -bench . -benchmem
+CGO_ENABLED=0 go test ./tests -run '^$' -bench . -benchmem
 ```
 
 Tests inspect all six [producer fixtures](testdata/README.md). With
@@ -154,6 +155,8 @@ rewriting all ten files.
 ## Shared schemas
 
 The validator implements TOM's existing JSON Schema Draft 2020-12 vocabulary for HDF5.
+Use the [schema reference](docs/schema.md) and [machine-readable meta-schema](docs/schema.json)
+to author definitions. `Compile` checks the parsed mapping before use.
 For each file format, the producer and TOM should use the same schema file.
 The producer supplies runtime dimensions and measurements. The library
 initializes the structure and checks writes. TOM checks the resulting file

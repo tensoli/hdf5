@@ -116,6 +116,6 @@ via `TOM_TEST_HDF5_RUN`. Temporary tests exercised TOM's existing open,
 metadata traversal and preview paths (budgets 0 and 512) on all six files.
 This did not validate all six against application-specific shared schemas.
 
-See the [integration results and performance measurements](verification.md).
+See the [integration results](verification.md) and [performance measurements](performance.md).
 The small offline fixtures establish correctness cases, not throughput
 targets or power-loss guarantees.
