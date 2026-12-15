@@ -1,9 +1,6 @@
 package format
 
-import (
-	"encoding/binary"
-	"strings"
-)
+import "strings"
 
 func (o *Object) group() {
 	if o.Links == nil {
@@ -163,8 +160,8 @@ func (r *reader) symbolTable(d *decoder, o *Object) {
 	walk(tree, 32)
 }
 
-// Dense groups in the producer corpus use a depth-zero name index and
-// a single direct fractal heap block. Do not treat larger indexes as empty.
+// The name index enumerates each link or attribute once, including the
+// separators in internal B-tree nodes.
 func (r *reader) linkInfo(d *decoder, o *Object, attrs bool) {
 	if d.uint(1) != 0 {
 		d.fail("index info version", ErrUnsupported)
@@ -184,86 +181,38 @@ func (r *reader) linkInfo(d *decoder, o *Object, attrs bool) {
 	if d.err != nil || heap == Undefined && index == Undefined {
 		return
 	}
+	kind, width, idBytes := byte(5), uint64(11), 7
 	if attrs {
-		d.fail("dense attributes", ErrUnsupported)
+		kind, width, idBytes = 8, 17, 8
+	}
+	h, err := r.openHeap(d.Path, heap, idBytes)
+	if err != nil {
+		d.absorb(err)
 		return
 	}
-	h := r.block(d.Path, heap, 146)
-	h.checksum()
-	h.expect("FRHP\x00")
-	if h.uint(2) != 7 || h.uint(2) != 0 {
-		h.fail("heap ID or filters", ErrUnsupported)
-	}
-	flags = h.uint(1)
-	// Heap statistics and doubling table width precede the initial block size.
-	h.take(102)
-	size := h.uint(8)
-	h.take(8)
-	if h.uint(2) != 32 {
-		h.fail("heap offset width", ErrUnsupported)
-	}
-	h.take(2)
-	root := h.uint(8)
-	if h.uint(2) != 0 {
-		h.fail("indirect fractal heap", ErrUnsupported)
-	}
-	if h.err != nil {
-		d.absorb(h.err)
-		return
-	}
-	block := r.block(d.Path, root, size)
-	payload := block.Data
-	block.expect("FHDB\x00")
-	if block.uint(8) != heap || block.uint(4) != 0 {
-		block.fail("direct heap owner or offset", ErrInvalid)
-	}
-	if flags&2 != 0 {
-		sum := block.uint(4)
-		if block.err == nil {
-			binary.LittleEndian.PutUint32(payload[17:21], 0)
-			if uint64(Checksum(payload)) != sum {
-				block.fail("direct heap", ErrChecksum)
+	err = r.treeRecords(d.Path, index, kind, width, func(rec *decoder) {
+		if !attrs {
+			rec.take(4)
+		} // link name hash
+		id := rec.sub(uint64(idBytes))
+		if attrs {
+			if rec.uint(1) != 0 {
+				rec.fail("shared dense attribute", ErrUnsupported)
+				return
 			}
+			rec.take(8) // creation order and name hash
 		}
-	}
-	if block.err != nil {
-		d.absorb(block.err)
-		return
-	}
-	t := r.block(d.Path, index, 38)
-	t.checksum()
-	t.expect("BTHD\x00\x05")
-	nodeSize := t.uint(4)
-	if t.uint(2) != 11 || t.uint(2) != 0 {
-		t.fail("dense link index depth or record width", ErrUnsupported)
-	}
-	t.take(2)
-	leaf, count := t.uint(8), t.uint(2)
-	if t.uint(8) != count || count*11+10 > nodeSize {
-		t.fail("link record count", ErrInvalid)
-	}
-	if t.err != nil {
-		d.absorb(t.err)
-		return
-	}
-	b := r.block(d.Path, leaf, count*11+10)
-	b.checksum()
-	b.expect("BTLF\x00\x05")
-	for range count {
-		b.take(4) // name hash
-		if b.uint(1) != 0 {
-			b.fail("unmanaged heap ID", ErrUnsupported)
+		m, err := h.object(r, &id)
+		if err != nil {
+			rec.absorb(err)
+			return
 		}
-		off, n := b.uint(4), b.uint(2)
-		if off < size-uint64(len(block.Data)) || off > size || n > size-off {
-			b.fail("heap link extent", ErrInvalid)
+		if attrs {
+			r.attribute(&m, o)
+		} else {
+			o.link(&m)
 		}
-		if b.err != nil {
-			break
-		}
-		m := decoder{Cursor: Cursor{d.Path, r.Base + root + off, payload[off : off+n]}}
-		o.link(&m)
-		b.absorb(m.err)
-	}
-	d.absorb(b.err)
+		rec.absorb(m.err)
+	})
+	d.absorb(err)
 }

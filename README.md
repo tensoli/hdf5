@@ -15,7 +15,9 @@ The `hdf5` package
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
-arrays. The [internal dataset reader](internal/format/read.go) supports
+arrays. Compact and dense links and attributes are readable, including
+[indirect heaps and multilevel name indexes](compatibility.md#metadata-reader).
+The [internal dataset reader](internal/format/read.go) supports
 full and strided reads, typed numbers, strings, variable-length sequences,
 compound field projection and bounded previews. The [schema engine](schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)

@@ -2,6 +2,7 @@ package format
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -76,14 +77,6 @@ func TestNetCDFReference(t *testing.T) {
 						if e.Op == "missing dataset message" && slices.Contains([]string{"/series", "/record", "/point", "/state", "/token"}, e.Path) {
 							t.Skipf("committed datatype: %v", err)
 						}
-					case "dense", "large":
-						if e.Op == "dense attributes" && errors.Is(err, ErrUnsupported) {
-							t.Skip(err)
-						}
-					case "links":
-						if e.Op == "indirect fractal heap" && errors.Is(err, ErrUnsupported) {
-							t.Skip(err)
-						}
 					}
 				}
 				t.Fatal(err)
@@ -151,8 +144,15 @@ func TestNetCDFReference(t *testing.T) {
 					t.Fatal(space)
 				}
 			case "dense":
-				if len(at(t, m, "/value").Attributes) != 256 {
+				attrs := at(t, m, "/value").Attributes
+				if len(attrs) != 256 {
 					t.Fatal("missing attributes")
+				}
+				for i := range 256 {
+					a := attrs[fmt.Sprintf("a%d", i)]
+					if a.Type.Class != "int" || len(a.Raw) != 4 || binary.NativeEndian.Uint32(a.Raw) != uint32(i) {
+						t.Fatal(i, a)
+					}
 				}
 			case "large":
 				if !slices.Equal(at(t, m, "/value").Attributes["text"].Strings, []string{strings.Repeat("x", 70000)}) {

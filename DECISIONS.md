@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Automatic dense metadata (accepted)
+
+Share fractal heaps and V2 B-trees for links and attributes. Keep up to
+eight entries compact where they fit, switch to dense storage on the ninth
+or when a message cannot fit, and store dense objects above 4 KiB as huge
+objects. This follows ordinary HDF5 storage choices without adding schema
+settings or forcing callers to predict encoded sizes.
+
 ## 2026-12-15 — Generic HDF5 dimension scales (accepted)
 
 Expose `Reader.DimensionScales` and [schema `scale` and `axes`](schema.md#dimension-scales)

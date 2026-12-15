@@ -64,6 +64,9 @@ reported as skips, not verified support.
 The [CDL inputs](netcdf/) use `ncgen -k nc7` for `classic` and `-k nc4`
 for the enhanced model. [Generated cases](../internal/format/netcdf_test.go)
 add 256 attributes, a 70,000-byte text attribute or 256 extra datasets.
+`TestDeepDenseAttributes` also generates 1,400 text attributes with
+`ncgen` to exercise nested indirect heap blocks and multilevel V2 B-trees.
+It checks every value and corrupts copies of each metadata block class.
 The test runs `ncdump -s` and `h5dump -pBH` and compares supported fixed
 payloads with `h5dump -b FILE` and strings with their source literals.
 For example, using a fresh output path:

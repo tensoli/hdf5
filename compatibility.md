@@ -19,8 +19,8 @@ superblock v2. These are reader observations, not writer acceptance.
 | unlimited | Reads `[2,3]` with both maxima unlimited. Like classic, layout v3 uses a v1 chunk B-tree, not a v2 index. |
 | sparse | Inspection succeeds; both unallocated contiguous and chunked reads fail. |
 | vlen, types | Committed types are misclassified as incomplete datasets before value decoding. |
-| dense, large | Inspection rejects dense attributes for both many small attributes and a single large one. |
-| links | Inspection rejects the indirect fractal heap. |
+| dense, large | Reads all 256 integer attributes and a 70,000-byte text attribute in a huge heap object. |
+| links | Resolves all 257 links through an indirect heap and multilevel name index. |
 
 `DIMENSION_LIST` uses variable-length object references; `REFERENCE_LIST`
 uses compound records containing references. The classic case resolves
@@ -44,11 +44,13 @@ and corresponding converted copies have been checked against `h5dump`.
 The reader retains numeric attribute bytes and resolves fixed and
 variable-length string attributes. Inspection does not fetch dataset chunks.
 
-Dense link storage is limited to a single direct fractal heap block with
-32-bit offsets, seven-byte heap IDs and a leaf-only v2 name index. Dense
-attributes, indirect heaps, shared messages, legacy object headers and
-virtual dataset layouts are unsupported. Per-block and aggregate byte
-limits, graph depth and continuation counts bound traversal.
+Dense links and attributes use unfiltered fractal heaps with seven- and
+eight-byte IDs respectively. The reader follows indirect blocks, managed
+objects and indirectly indexed huge objects. V2 name indexes include both
+internal and leaf records. Creation-order indexes are not interpreted.
+Filtered heaps, shared messages, legacy object headers and virtual datasets
+are unsupported. Per-block and aggregate byte limits, graph depth and
+continuation counts bound traversal.
 
 ## Dataset reader
 
