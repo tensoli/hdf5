@@ -90,12 +90,30 @@ func TestNetCDFReference(t *testing.T) {
 			}
 			switch tc.name {
 			case "classic":
+				// Decode the VLEN containers without assuming reference identity.
+				dims, err := m.ReadAttribute(src, "/sample", "DIMENSION_LIST", 1<<20)
+				if err != nil || len(dims.Sequences) != 2 {
+					t.Fatal(dims, err)
+				}
+				for _, axis := range dims.Sequences {
+					if axis.Type.Class != "reference" || !slices.Equal(axis.Shape, []uint64{1}) || len(axis.Raw) != 8 {
+						t.Fatal(axis)
+					}
+				}
 				s := &Selection{Start: []uint64{1, 1}, Count: []uint64{2, 2}}
 				v, err := m.Read(src, "/sample", s, 8<<20)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if got, err := Numbers[float32](v); err != nil || !slices.Equal(got, []float32{5, 6, 8, 9}) {
+					t.Fatal(got, err)
+				}
+			case "groups":
+				aliases, err := m.ReadAttribute(src, "/run/label", "aliases", 1<<20)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, err := aliases.Strings(); err != nil || !slices.Equal(got, []string{"a", "b"}) {
 					t.Fatal(got, err)
 				}
 			case "unlimited":

@@ -176,26 +176,13 @@ func (rec *Recording) Append(batch map[string]*Values) error {
 		if v.Shape[0] > maxDirectChunks*node.Chunks[0]-node.Data.Shape[0] {
 			return fmt.Errorf("%s: %w", path, ErrLimit)
 		}
-		n, err := ByteSize(v.Type.Size, v.Shape, 64<<20)
-		if err != nil {
-			return err
-		}
-		if v.Type.Variable || v.Type.Class == "vlen" {
-			if len(v.Variable) != n/16 {
-				return fmt.Errorf("%s: invalid sequence count", path)
-			}
-			for _, p := range v.Variable {
-				if len(p) > 64<<20 {
-					return ErrLimit
-				}
-			}
-		} else if n != len(v.Raw) {
-			return fmt.Errorf("%s: invalid batch size", path)
+		if err := CheckValues(v, 64<<20); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
 		}
 	}
 	for _, path := range paths {
 		node := rec.paths[path]
-		b, err := rec.w.pack(batch[path])
+		b, err := rec.w.packChecked(batch[path])
 		if err == nil {
 			err = rec.consume(node, b)
 		}

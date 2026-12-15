@@ -63,6 +63,12 @@ func (r *Reader) Read(path string, sel *Selection, budget uint64) (*Values, erro
 	return r.meta.Read(r.src, path, sel, budget)
 }
 
+// ReadAttribute returns a complete attribute, resolving variable-length
+// elements within budget. Name is local to the object at path.
+func (r *Reader) ReadAttribute(path, name string, budget uint64) (*Values, error) {
+	return r.meta.ReadAttribute(r.src, path, name, budget)
+}
+
 // Preview returns a descriptor and, for small simple datasets, inline values.
 func (r *Reader) Preview(path string, elements, budget uint64) (*Dataset, *Values, error) {
 	return r.meta.Preview(r.src, path, elements, budget)

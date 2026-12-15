@@ -2,6 +2,7 @@ package format
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 )
 
@@ -12,6 +13,30 @@ type Attribute struct {
 	// fixed storage and global heap references in row-major order.
 	Raw     []byte
 	Strings []string
+}
+
+func (m *Metadata) ReadAttribute(src Source, path, name string, budget uint64) (*Values, error) {
+	o, err := m.Lookup(path)
+	if err != nil {
+		return nil, &Error{path, m.Base, "lookup", err}
+	}
+	path = strings.TrimSuffix(path, "/") + "/@" + name
+	a, ok := o.Attributes[name]
+	if !ok || src.Size < m.End {
+		return nil, &Error{path, m.Base, "read attribute", ErrInvalid}
+	}
+	n := uint64(len(a.Raw))
+	if n > min(src.Limit, budget) {
+		return nil, &Error{path, m.Base, "attribute size", ErrLimit}
+	}
+	src.Size = m.End
+	r := reader{Source: src, Metadata: *m, remaining: budget - n, heaps: make(map[uint64]map[uint64][]byte)}
+	v := &Values{Type: a.Type, Shape: slices.Clone(a.Space.Shape), Raw: slices.Clone(a.Raw)}
+	limit := min(src.Limit, r.remaining)
+	if err := r.resolveSequences(path, v, &limit); err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 func (r *reader) attribute(d *decoder, o *Object) {
@@ -134,7 +159,7 @@ func (r *reader) heapValue(d *decoder, addr, id, n uint64) []byte {
 		return nil
 	}
 	if n > r.remaining {
-		d.fail("string budget", ErrLimit)
+		d.fail("heap value budget", ErrLimit)
 		return nil
 	}
 	r.remaining -= n

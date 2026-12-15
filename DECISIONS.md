@@ -1,5 +1,14 @@
 # HDF5 decisions
 
+## 2026-12-15 — Typed variable-length sequences (accepted)
+
+Use `Values.Sequences []Values` instead of untyped blobs to retain child
+types, extents and nesting. Keep `Variable` for strings and byte sequences.
+Positional `Values` literals must switch to keyed fields. Resolve typed
+attributes with `Reader.ReadAttribute(path, name, budget)` rather than
+expanding them during inspection. This shares the dataset representation
+and bounds heap work separately. See [examples](schema.md#variable-length-sequences).
+
 ## 2026-12-15 — NetCDF-4 interoperability (accepted)
 
 Use both NetCDF-4 classic model and enhanced model files as independent

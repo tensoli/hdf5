@@ -9,6 +9,69 @@ import (
 	"github.com/tensoli/hdf5/internal/format"
 )
 
+func TestSequenceRecording(t *testing.T) {
+	s := compile(t, `{"required":["events"],"properties":{"events":{"shape":["N"],
+	"dtype":{"type":"vlen","base":"int32"},"storage":{"chunks":[2],"unlimited":["N"]}}}}`)
+	f, err := os.CreateTemp(t.TempDir(), "sequences")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := s.Begin(f, Inputs{Dimensions: map[string]uint64{"N": 0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := format.Datatype{Class: "int", Size: 4}
+	v := &format.Values{Type: format.Datatype{Class: "vlen", Base: &base, Size: 16}, Shape: []uint64{1},
+		Sequences: []format.Values{{Type: base, Shape: []uint64{2}, Raw: []byte{42, 0, 0, 0}}}}
+	batch := map[string]*format.Values{"/events": v}
+	before, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = r.Append(batch); !errors.Is(err, format.ErrInvalid) {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(f.Name())
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("rejected append changed file", err)
+	}
+	v.Sequences[0].Shape[0] = 1
+	if err = r.SetAttributes("/", map[string]*format.Values{"example": v}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		v.Sequences[0].Raw[0] = byte(i + 1)
+		if err = r.Append(batch); err != nil {
+			t.Fatal(err)
+		}
+		if err = r.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		src := source(t, f.Name())
+		m, err := format.Inspect(src, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := m.Read(src, "/events", nil, 1<<20)
+		if err != nil || len(got.Sequences) != i+1 {
+			t.Fatal(got, err)
+		}
+		for j, seq := range got.Sequences {
+			if !bytes.Equal(seq.Raw, []byte{byte(j + 1), 0, 0, 0}) {
+				t.Fatal(seq)
+			}
+		}
+		a, err := m.ReadAttribute(src, "/", "example", 1<<20)
+		if err != nil || !bytes.Equal(a.Sequences[0].Raw, []byte{42, 0, 0, 0}) {
+			t.Fatal(a, err)
+		}
+	}
+	if err = r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDynamicRecording(t *testing.T) {
 	s := compile(t, `{"properties":{"ms":{"kind":"group"}},"additionalProperties":false,"attributes":{"properties":{"status":{"dtype":"uint8","maximum":2}}}}`)
 	group := compile(t, `{"required":["missing","data"],"properties":{"missing":{"dtype":"uint8","shape":null},"data":{"dtype":"uint8","shape":["N"],"storage":{"chunks":[1],"unlimited":["N"]}}}}`)

@@ -23,9 +23,10 @@ superblock v2. These are reader observations, not writer acceptance.
 | links | Inspection rejects the indirect fractal heap. |
 
 `DIMENSION_LIST` uses variable-length object references; `REFERENCE_LIST`
-uses compound records containing references. Reading numeric values does
-not establish reference resolution. For variable-length decoding in isolation,
-use anonymous HDF5 types before testing named types. Writer acceptance requires
+uses compound records containing references. The classic case reads the
+two reference sequences via `ReadAttribute` without resolving their targets.
+[Anonymous VLENs](testdata/README.md#variable-length-sequences) work independently
+of the named type limitation. NetCDF-4 writer acceptance requires
 independent logical comparisons for both models; it remains unverified.
 
 ## Metadata reader
@@ -64,7 +65,8 @@ Preview skips payload reads for oversized arrays and complex types.
   decimal scale-offset encoding for little-endian float64. Other
   scale-offset modes and unknown active filters are rejected.
 - Values: exact-width signed and unsigned integers, float32/64, strings,
-  variable-length byte sequences and fixed-size compound projections.
+  typed and nested variable-length sequences and fixed-size compound projections.
+  Sequence expansion is bounded by the block limit and read budget.
   The reader retains packed bytes for other fixed-size elements.
 
 All six originals and six test conversions matched the reference payloads.
@@ -78,7 +80,7 @@ unselected chunk.
 The writer emits standard v3 superblocks, v2 object headers, compact
 hard, soft and external links, compact attributes, little- or big-endian
 numerical data, packed compounds, enums, arrays, fixed and variable strings
-and variable-length byte sequences. Nested variable-length fields require
+and typed variable-length sequences. Variable-length compound fields require
 zero-initialized records. It supports
 contiguous data and full-width row chunks, including decimal scale-offset
 for float64, shuffle and deflate. Fixed arrays use one checksummed block

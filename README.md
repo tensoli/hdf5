@@ -16,7 +16,7 @@ provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
 descriptors, layouts and filter pipelines without decoding measurement
 arrays. The [internal dataset reader](internal/format/read.go) supports
-full and strided reads, typed numbers, strings, variable-length bytes,
+full and strided reads, typed numbers, strings, variable-length sequences,
 compound field projection and bounded previews. The [schema engine](schema.md)
 uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
 creates files from explicit object trees or [schema settings](schema.md#creation).
@@ -59,6 +59,19 @@ and inspect again after a flush. `Limit` bounds individual blocks and
 results; method budgets bound cumulative reads in bytes. Use `Lookup`
 for metadata, `Preview` for small values and `Values.Field` or
 `Values.Strings` for compound or string data. See the [runnable example](hdf5_test.go).
+
+`ReadAttribute(path, name, budget)` returns the same `*Values` as `Read`.
+Use the object's path and a local attribute name. For example, with the
+[sequence fixture](testdata/README.md#variable-length-sequences):
+
+```go
+v, err := r.ReadAttribute("/events", "example", 1 << 20)
+if err != nil { return err }
+first, err := hdf5.Numbers[int32](&v.Sequences[0]) // [7 -8 9]
+```
+
+Use keyed `Values` literals. The added `Sequences` field requires migrating
+positional literals. See [sequence representation](schema.md#variable-length-sequences).
 
 `hdf5.Compile(doc)` accepts a parsed [schema](schema.md). Use `Validate`
 on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`

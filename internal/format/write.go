@@ -292,11 +292,20 @@ func encodeType(t Datatype, depth int) (encoder, error) {
 			if t.UTF8 {
 				b[2] = 1
 			}
-		} else if t.Base == nil || t.Base.Class != "uint" || t.Base.Size != 1 {
-			return nil, ErrUnsupported
+		}
+		base := Datatype{Class: "uint", Size: 1}
+		if t.Class == "vlen" {
+			if t.Base == nil {
+				return nil, ErrInvalid
+			}
+			base = *t.Base
+		}
+		encoded, err := encodeType(base, depth+1)
+		if err != nil {
+			return nil, err
 		}
 		b.u32(16)
-		b = append(b, 0x10, 0, 0, 0, 1, 0, 0, 0, 0, 0, 8, 0)
+		b = append(b, encoded...)
 	case "array", "enum":
 		if t.Base == nil {
 			return nil, ErrInvalid
@@ -400,42 +409,42 @@ func HasHeap(t Datatype) bool {
 }
 
 func (w *writer) pack(v *Values) ([]byte, error) {
-	n, err := ByteSize(v.Type.Size, v.Shape, math.MaxInt)
-	if err != nil {
+	if err := CheckValues(v, math.MaxInt); err != nil {
 		return nil, err
 	}
+	return w.packChecked(v)
+}
+
+func (w *writer) packChecked(v *Values) ([]byte, error) {
 	if !v.Type.Variable && v.Type.Class != "vlen" {
-		if len(v.Raw) != n {
-			return nil, ErrInvalid
-		}
-		if HasHeap(v.Type) {
-			for _, x := range v.Raw {
-				if x != 0 {
-					return nil, ErrUnsupported
-				}
-			}
-		}
 		return v.Raw, nil
 	}
-	if v.Type.Size != 16 || len(v.Variable) != n/16 {
-		return nil, ErrInvalid
+	values, width := v.Variable, uint64(1)
+	if typedSequence(v.Type) {
+		// Finish child heaps before assigning addresses in the parent heap.
+		width = v.Type.Base.Size
+		values = make([][]byte, len(v.Sequences))
+		for i := range v.Sequences {
+			data, err := w.packChecked(&v.Sequences[i])
+			if err != nil {
+				return nil, err
+			}
+			values[i] = data
+		}
 	}
 	var refs encoder
-	for values := v.Variable; len(values) > 0; {
+	for len(values) > 0 {
 		addr := w.end
 		heap := encoder("GCOL\x01\x00\x00\x00")
 		heap.u64(0)
 		for id := 1; len(values) > 0 && id <= 65535 && len(heap) < 1<<20; id++ {
 			p := values[0]
 			values = values[1:]
-			if len(p) > math.MaxUint32 {
-				return nil, ErrLimit
-			}
 			if len(p) == 0 {
 				refs = append(refs, make([]byte, 16)...)
 				continue
 			}
-			refs.u32(uint64(len(p)))
+			refs.u32(uint64(len(p)) / width)
 			refs.u64(addr)
 			refs.u32(uint64(id))
 			heap.u16(uint64(id))

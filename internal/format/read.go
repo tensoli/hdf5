@@ -12,13 +12,15 @@ import (
 // selection reads the entire dataset. Count is in elements, not bytes.
 type Selection struct{ Start, Count, Stride []uint64 }
 
-// Values holds packed elements in their original byte order. Variable
-// strings and byte sequences are resolved independently of heap addresses.
+// Values holds packed elements in their original byte order. Variable holds
+// strings and byte sequences. Other VLENs have one rank-one Values per
+// element in Sequences, including zero-length elements.
 type Values struct {
-	Type     Datatype
-	Shape    []uint64
-	Raw      []byte
-	Variable [][]byte
+	Type      Datatype
+	Shape     []uint64
+	Raw       []byte
+	Variable  [][]byte
+	Sequences []Values
 }
 
 // Lookup resolves local hard and soft links. Soft targets are relative to
@@ -238,24 +240,9 @@ func (r *reader) read(path string, ds *Dataset, sel *Selection) (*Values, error)
 			run = 1
 		}
 	}
-	if ds.Type.Variable || ds.Type.Class == "vlen" {
-		if ds.Type.Base == nil || ds.Type.Base.Size != 1 {
-			return nil, ErrUnsupported
-		}
-		if _, err := ByteSize(24, []uint64{uint64(size / 16)}, r.Limit); err != nil {
-			return nil, err
-		}
-		v.Variable = make([][]byte, size/16)
-		for i := range v.Variable {
-			ref := decoder{Cursor: Cursor{path, r.Base, v.Raw[16*i : 16*i+16]}}
-			n, addr, id := ref.uint(4), ref.uint(8), ref.uint(4)
-			if n != 0 {
-				v.Variable[i] = r.heapValue(&ref, addr, id, n)
-				if ref.err != nil {
-					return nil, ref.err
-				}
-			}
-		}
+	limit := min(r.Limit, r.remaining)
+	if err := r.resolveSequences(path, v, &limit); err != nil {
+		return nil, err
 	}
 	return v, nil
 }

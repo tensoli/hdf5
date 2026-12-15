@@ -134,7 +134,7 @@ func concrete(t *datatype) (format.Datatype, error) {
 			dt.Size = uint64(t.length)
 			dt.Padding = 1
 		}
-	case "enum", "array":
+	case "enum", "array", "vlen":
 		if t.base == nil {
 			return dt, errors.New("missing base type")
 		}
@@ -143,6 +143,10 @@ func concrete(t *datatype) (format.Datatype, error) {
 			return dt, err
 		}
 		dt.Base = &base
+		if t.name == "vlen" {
+			dt.Size = 16
+			break
+		}
 		if t.name == "array" {
 			n, err := format.ByteSize(base.Size, t.shape, math.MaxUint32)
 			if err != nil {
@@ -180,12 +184,6 @@ func concrete(t *datatype) (format.Datatype, error) {
 			dt.Fields = append(dt.Fields, format.Field{Name: name, Type: member, Offset: dt.Size})
 			dt.Size += member.Size
 		}
-	case "vlen":
-		if t.base == nil || t.base.name != "uint8" {
-			return dt, format.ErrUnsupported
-		}
-		dt.Base = &format.Datatype{Class: "uint", Size: 1}
-		dt.Size = 16
 	default:
 		for _, prefix := range []string{"uint", "int", "float"} {
 			if suffix, ok := strings.CutPrefix(t.name, prefix); ok {
@@ -471,7 +469,9 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 		}
 	}
 	if v.Type.Variable || v.Type.Class == "vlen" {
-		v.Variable = make([][]byte, n/16)
+		if _, err := format.AllocateSequences(v, n/16, 64<<20); err != nil {
+			return err
+		}
 		for i := range v.Variable {
 			v.Variable[i] = fill
 		}

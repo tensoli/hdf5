@@ -25,6 +25,15 @@ traces at 50 ms intervals. For zero-based row `i`, set the two samples
 to `[3+i, -3]`, baseline 1, scale 3, and the first trace channel to `5+i`
 with reference 1 and scale 2. Finalize normally through the spool writer.
 
+## Variable-length sequences
+
+[`sequences.h5`](sequences.h5) was generated with the
+[independent HDF5 producer](sequences.c), HDF5 2.3.0 with V110 bounds.
+It contains anonymous big-endian int32 sequences, an attribute, empty
+elements and nested sequences. Superblock v3, contiguous datasets.
+Build the producer with `h5cc` and pass a fresh output filename.
+`TestReferenceSequences` checks the Go recreation with `h5dump` and `h5diff`.
+
 ## NetCDF-4
 
 Run `CGO_ENABLED=0 go test -count=1 -v ./internal/format -run TestNetCDFReference`

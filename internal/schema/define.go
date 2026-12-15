@@ -50,17 +50,10 @@ func plannedValue(kind string, v *format.Values, null bool) (*object, error) {
 	if null {
 		return o, nil
 	}
-	size, err := format.ByteSize(v.Type.Size, shape, 64<<20)
-	if err != nil {
+	if err := format.CheckValues(v, 64<<20); err != nil {
 		return nil, err
 	}
-	if v.Type.Variable || v.Type.Class == "vlen" {
-		if len(v.Variable) != size/16 {
-			return nil, format.ErrInvalid
-		}
-	} else if len(v.Raw) != size {
-		return nil, format.ErrInvalid
-	}
+	var err error
 	if o.scalar() {
 		switch {
 		case v.Type.Class != "string":
@@ -156,6 +149,20 @@ func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
 	return nil
 }
 
+func cloneValues(v format.Values) format.Values {
+	v.Shape = slices.Clone(v.Shape)
+	v.Raw = slices.Clone(v.Raw)
+	v.Variable = slices.Clone(v.Variable)
+	for i, b := range v.Variable {
+		v.Variable[i] = slices.Clone(b)
+	}
+	v.Sequences = slices.Clone(v.Sequences)
+	for i, seq := range v.Sequences {
+		v.Sequences[i] = cloneValues(seq)
+	}
+	return v
+}
+
 func (r *Recording) SetAttributes(path string, attrs map[string]*format.Values) error {
 	parts, err := names(path)
 	if err != nil {
@@ -178,13 +185,7 @@ func (r *Recording) SetAttributes(path string, attrs map[string]*format.Values) 
 			return fmt.Errorf("%s/@%s: %w", strings.TrimSuffix(path, "/"), name, err)
 		}
 		next[name] = a
-		copyValue := *v
-		copyValue.Shape = slices.Clone(v.Shape)
-		copyValue.Raw = slices.Clone(v.Raw)
-		copyValue.Variable = slices.Clone(v.Variable)
-		for i, b := range v.Variable {
-			copyValue.Variable[i] = slices.Clone(b)
-		}
+		copyValue := cloneValues(*v)
 		owned[name] = &copyValue
 	}
 	old := o.attrs

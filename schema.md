@@ -96,6 +96,31 @@ types for broad constraints. Unresolved dimensions and unsupported encodings
 fail creation. Create in an empty staging file; sync and validate before
 publication. A failed file must not be published.
 
+## Variable-length sequences
+
+For `dtype: {type: vlen, base: int32}` and `shape: [2]`, supply two
+one-dimensional values in row-major order. Each child has the exact base
+type and a shape counting elements, not bytes:
+
+```go
+base := hdf5.Datatype{Class: "int", Size: 4}
+v := &hdf5.Values{
+    Type: hdf5.Datatype{Class: "vlen", Size: 16, Base: &base},
+    Shape: []uint64{2},
+    Sequences: []hdf5.Values{
+        {Type: base, Shape: []uint64{1}, Raw: []byte{42, 0, 0, 0}},
+        {Type: base, Shape: []uint64{0}},
+    },
+}
+```
+
+Use the same representation for creation, appends and attribute values.
+Nested sequences repeat this rule. Variable strings and VLENs of `uint8`
+or `int8` use `Variable` instead. Empty sequences have length zero. The
+writer generates heap descriptors; callers supply file-order `Raw` bytes
+only for the fixed-size leaves. Variable members inside records remain
+limited to zero-initialized storage.
+
 ## Row sources
 
 `Inputs.Rows` maps fixed dataset paths to file-order `RowSource` values.
