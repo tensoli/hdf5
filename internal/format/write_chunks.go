@@ -16,7 +16,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 	if err != nil {
 		return err
 	}
-	if (node.Rows != nil || node.Fill != nil) && HasReferences(v.Type) {
+	if HasReferences(v.Type) && (node.Rows != nil || node.Fill != nil && v.Type.Class != "vlen") {
 		return ErrUnsupported
 	}
 	s, err := encodeSpace(v.Shape, node.Unlimited)
@@ -45,12 +45,21 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		fill[1] = 11
 	}
 	if node.Fill != nil {
-		if uint64(len(node.Fill)) != v.Type.Size || v.Type.Variable || v.Type.Class == "vlen" {
+		element := node.Fill
+		if uint64(len(element)) != v.Type.Size || HasHeap(v.Type) && !allFill(element, nil) {
 			return ErrInvalid
+		}
+		if v.Type.Variable {
+			// An empty string has a zero-length heap object. A zeroed
+			// descriptor instead denotes a null string in native HDF5.
+			element, err = w.emptyStrings(1)
+			if err != nil {
+				return err
+			}
 		}
 		fill[1] |= 32
 		fill.u32(v.Type.Size)
-		fill = append(fill, node.Fill...)
+		fill = append(fill, element...)
 	}
 	if err := msgs.message(5, fill); err != nil {
 		return err
@@ -86,6 +95,9 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 				addr = Undefined
 			}
 		} else if len(data) > 0 && !allFill(data, node.Fill) {
+			if err := w.materializeFill(node, data); err != nil {
+				return err
+			}
 			addr, err = w.emit(data)
 			if err != nil {
 				return err
@@ -150,6 +162,39 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 	return msgs.message(8, layout)
 }
 
+// Leave logical empty descriptors zero until sparse omission is decided.
+// In a mixed tile, give each stored empty string its own heap object.
+func (w *writer) materializeFill(node *Node, data []byte) error {
+	if !node.Data.Type.Variable || node.Fill == nil {
+		return nil
+	}
+	const batch = 4096 * 16
+	for len(data) > 0 {
+		part := data[:min(batch, len(data))]
+		data = data[len(part):]
+		n := 0
+		for i := 0; i < len(part); i += 16 {
+			if binary.LittleEndian.Uint32(part[i:]) == 0 {
+				n++
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		refs, err := w.emptyStrings(n)
+		if err != nil {
+			return err
+		}
+		for i := 0; i < len(part); i += 16 {
+			if binary.LittleEndian.Uint32(part[i:]) == 0 {
+				copy(part[i:i+16], refs[:16])
+				refs = refs[16:]
+			}
+		}
+	}
+	return nil
+}
+
 func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
 	if len(index.entries) >= maxIndexEntries {
 		return ErrLimit
@@ -157,6 +202,9 @@ func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
 	if allFill(p, node.Fill) {
 		index.entries = append(index.entries, chunkRef{addr: Undefined})
 		return nil
+	}
+	if err := w.materializeFill(node, p); err != nil {
+		return err
 	}
 	if d := node.ScaleOffset; d != nil {
 		var err error

@@ -32,8 +32,8 @@ type Node struct {
 	Fletcher32           bool
 	Deflate              *int
 	ScaleOffset          *int
-	Fill                 []byte
-	FillOnly             bool // logical extent without a supplied payload
+	Fill                 []byte // explicit empty heap fills use a zeroed 16-byte descriptor
+	FillOnly             bool   // logical extent without a supplied payload
 }
 
 type encoder []byte
@@ -503,15 +503,30 @@ func (w *writer) packChecked(v *Values) ([]byte, error) {
 			values[i] = data
 		}
 	}
+	return w.packHeap(len(values), width, func(i int) []byte {
+		if len(values[i]) == 0 {
+			return nil
+		}
+		return values[i]
+	})
+}
+
+func (w *writer) emptyStrings(n int) (encoder, error) {
+	return w.packHeap(n, 1, func(int) []byte { return []byte{} })
+}
+
+// A nil element has a null descriptor. A non-nil zero-length element
+// gets a real heap object so native readers return "" rather than NULL.
+func (w *writer) packHeap(count int, width uint64, value func(int) []byte) (encoder, error) {
 	var refs encoder
-	for len(values) > 0 {
+	for i := 0; i < count; {
 		addr := w.end
 		heap := encoder("GCOL\x01\x00\x00\x00")
 		heap.u64(0)
-		for id := 1; len(values) > 0 && id <= 65535 && len(heap) < 1<<20; id++ {
-			p := values[0]
-			values = values[1:]
-			if len(p) == 0 {
+		for id := 1; i < count && id <= 65535 && len(heap) < 1<<20; id++ {
+			p := value(i)
+			i++
+			if p == nil {
 				refs = append(refs, make([]byte, 16)...)
 				continue
 			}

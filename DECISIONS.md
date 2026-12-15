@@ -1,5 +1,12 @@
 # HDF5 decisions
 
+## 2026-12-15 — Explicit empty variable-length fills (accepted)
+
+Accept `storage.fill: ""` for variable strings and `storage.fill: []` for
+sequences. Preserve the distinction between a default fill and an explicit
+empty value when writing sparse data and recording partial chunks.
+See [sparse storage](schema.md#sparse-storage).
+
 ## 2026-12-15 — Optional Fletcher32 writing (accepted)
 
 Use `storage.fletcher32: true` for chunked creation and recording. Apply

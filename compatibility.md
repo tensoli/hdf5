@@ -34,10 +34,10 @@ with one and two unlimited axes](internal/format/indexes_test.go).
 All ten [corpus rewrites](testdata/README.md#netcdf-4) matched the original
 model and complete logical `ncdump` output and passed `h5diff`. The writer
 emits superblock v3 rather than v2. After accounting for that version,
-`ncdump -s` matched eight files. Two explicit empty fills are not preserved:
-`/run/label` in `groups` and `/data_values` in `vlen` report `_NoFill`
-on rewrite. The stored values match; this does not verify equivalent
-behavior for future unwritten elements.
+`ncdump -s` matched all ten files, including the explicit empty string
+and sequence fills in `groups` and `vlen`. Native HDF5 also verified
+[unwritten values](testdata/README.md#empty-variable-length-fills)
+before and after appending data.
 
 ## Metadata reader
 

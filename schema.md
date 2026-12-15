@@ -196,6 +196,24 @@ array or writing its payload. This works for contiguous datasets too.
 Omitting `fill` uses the HDF5 default of zero bytes per element.
 A different `default` initializes stored values and takes precedence.
 
+For variable-length datasets, use an explicit empty value:
+
+```yaml
+labels:
+  dtype: string
+  shape: [N]
+  storage: {fill: ""}
+events:
+  dtype: {type: vlen, base: int32}
+  shape: [N]
+  storage: {fill: []}
+```
+
+These are entries under `properties`. The string setting gives native
+readers an empty string rather than a null pointer, including in partially
+written chunks. `[]` also works for byte sequences. Nonempty variable-length
+fills are unsupported. These settings apply to `Create` and recording.
+
 For supplied data and recording batches, the writer compares each chunk
 with the packed fill element before filtering. Only exact byte matches
 are omitted. Selected fill bytes count against the read budget. A read

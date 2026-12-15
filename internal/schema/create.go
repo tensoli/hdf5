@@ -541,9 +541,22 @@ func (in planner) dataset(path string, doc map[string]any, node *format.Node, at
 	}
 	node.Data = v
 	if st.fill != nil {
-		node.Fill, err = literal(v.Type, st.fill)
-		if err != nil {
-			return err
+		switch {
+		case v.Type.Variable:
+			if st.fill != "" {
+				return errors.New(`variable string fill must be ""`)
+			}
+			node.Fill = make([]byte, 16)
+		case v.Type.Class == "vlen":
+			if items, ok := st.fill.([]any); !ok || len(items) != 0 {
+				return errors.New("variable sequence fill must be []")
+			}
+			node.Fill = make([]byte, 16)
+		default:
+			node.Fill, err = literal(v.Type, st.fill)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if rows, ok := in.Rows[path]; ok {
@@ -558,6 +571,10 @@ func (in planner) dataset(path string, doc map[string]any, node *format.Node, at
 		return nil
 	}
 	fill := node.Fill
+	if v.Type.Variable || v.Type.Class == "vlen" {
+		// Values hold logical contents, not a packed heap descriptor.
+		fill = nil
+	}
 	val, present := doc["default"]
 	if present {
 		fill, err = literal(v.Type, val)
@@ -565,7 +582,11 @@ func (in planner) dataset(path string, doc map[string]any, node *format.Node, at
 			return err
 		}
 	}
-	if !attr && len(shape) > 0 && (!present || bytes.Equal(fill, node.Fill) || node.Fill == nil && len(bytes.Trim(fill, "\x00")) == 0) {
+	matchesFill := bytes.Equal(fill, node.Fill) || node.Fill == nil && len(bytes.Trim(fill, "\x00")) == 0
+	if v.Type.Variable {
+		matchesFill = len(fill) == 0
+	}
+	if !attr && len(shape) > 0 && (!present || matchesFill) {
 		_, err := format.ByteSize(v.Type.Size, shape, math.MaxInt)
 		node.FillOnly = true
 		return err

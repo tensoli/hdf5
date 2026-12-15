@@ -99,6 +99,13 @@ fresh V110-bound file with a shared integer type for the Go reader.
 `TestCommittedIdentity` distinguishes aliases from structurally equal
 types. `TestCommittedTarget` corrupts and reseals an object header.
 
+## Empty variable-length fills
+
+`TestEmptyFill` checks Go reads and uses a [native HDF5 probe](check-empty-fill.c)
+to verify user-defined fills, non-null empty strings and zero-length
+sequences in contiguous and chunked storage. It repeats the check after
+an append fills the last partial chunk.
+
 ## Variable-length sequences
 
 [`sequences.h5`](sequences.h5) was generated with the
@@ -116,8 +123,8 @@ with `ncgen`, `ncdump` and `h5dump` on `PATH`. See the
 originals without repacking. All ten input cases run when tools are available.
 Use `-run TestNetCDFRewrite` to rebuild each tree with the generic writer,
 compare with `h5diff`, and compare `ncdump -k`, logical CDL and `ncdump -s`
-using a common output name. Missing tools and two [explicit empty fill
-differences](../compatibility.md#netcdf-4) are reported as skips.
+using a common output name. The comparison accounts for the [superblock
+version](../compatibility.md#netcdf-4). Missing tools are reported as skips.
 
 The [CDL inputs](netcdf/) use `ncgen -k nc7` for `classic` and `-k nc4`
 for the enhanced model. [Generated cases](../internal/format/netcdf_test.go)

@@ -206,6 +206,30 @@ func TestCreateMeasurement(t *testing.T) {
 	}
 }
 
+func TestEmptyHeapFill(t *testing.T) {
+	for _, tc := range []struct {
+		dtype, fill string
+		valid       bool
+	}{
+		{`"string"`, `""`, true},
+		{`"string"`, `"text"`, false},
+		{`"string"`, `[]`, false},
+		{`{"type":"vlen","base":"uint8"}`, `[]`, true},
+		{`{"type":"vlen","base":"int32"}`, `[1]`, false},
+		{`{"type":"vlen","base":"int32"}`, `""`, false},
+		{`"uint8"`, `[]`, false},
+	} {
+		s := compile(t, `{"required":["x"],"properties":{"x":{"shape":[3],"dtype":`+tc.dtype+`,"storage":{"fill":`+tc.fill+`}}}}`)
+		plan, err := s.Plan(Inputs{})
+		if (err == nil) != tc.valid {
+			t.Fatal(tc, err)
+		}
+		if err == nil && (!plan.Children["x"].FillOnly || len(plan.Children["x"].Fill) != 16) {
+			t.Fatal(tc, plan.Children["x"])
+		}
+	}
+}
+
 func TestStorageSettings(t *testing.T) {
 	for _, flag := range []any{true, false, "true", 1, nil} {
 		_, err := Compile(map[string]any{"shape": []any{3}, "storage": map[string]any{"fletcher32": flag}})

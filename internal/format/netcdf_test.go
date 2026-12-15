@@ -258,6 +258,11 @@ func TestNetCDFRewrite(t *testing.T) {
 					n.Data, n.Chunks = v, ds.Chunks
 					if !HasHeap(v.Type) {
 						n.Fill = m.fills[ds].value
+					} else if fill := m.fills[ds].value; fill != nil {
+						if len(fill) != 16 || binary.LittleEndian.Uint32(fill) != 0 {
+							t.Fatal("unexpected nonempty heap fill", path)
+						}
+						n.Fill = make([]byte, 16)
 					}
 					for i, x := range ds.Space.Max {
 						if x == Undefined {
@@ -287,22 +292,6 @@ func TestNetCDFRewrite(t *testing.T) {
 				got := referenceTool(t, "ncdump", append(args, dst)...)
 				// The original uses a v2 superblock; the writer emits v3.
 				want = bytes.Replace(want, []byte(":_SuperblockVersion = 2 ;"), []byte(":_SuperblockVersion = 3 ;"), 1)
-				if slices.Contains(args, "-s") {
-					// The writer cannot yet express explicit empty heap fills.
-					// Permit only the corresponding storage annotation, never
-					// differences in the ordinary CDL or in other variables.
-					var annotation string
-					switch tc.name {
-					case "groups":
-						annotation = "  \t\tlabel:_NoFill = \"true\" ;\n"
-					case "vlen":
-						annotation = "\t\tdata_values:_NoFill = \"true\" ;\n"
-					}
-					if annotation != "" && !bytes.Equal(got, want) && bytes.Equal(bytes.Replace(got, []byte(annotation), nil, 1), want) {
-						t.Run("explicit-fill", func(t *testing.T) { t.Skipf("empty heap fill not preserved: %s", strings.TrimSpace(annotation)) })
-						continue
-					}
-				}
 				if !bytes.Equal(want, got) {
 					i := 0
 					for i < min(len(got), len(want)) && got[i] == want[i] {

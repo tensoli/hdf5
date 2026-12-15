@@ -33,6 +33,8 @@ datasets and attributes that share it. Inline types have an empty path.
 For [opaque values](schema.md#opaque-values), `Datatype.Size` is the byte
 width, `Datatype.Tag` holds the tag and `Values.Raw` contains packed bytes.
 Uninitialized arrays use [sparse storage](schema.md#sparse-storage).
+Explicit empty fills use `storage.fill: ""` for variable strings and
+`storage.fill: []` for variable-length sequences.
 Reads return the HDF5 fill value for unallocated regions, including
 strided selections across stored and missing chunks.
 `storage.chunks` can [tile any axis](schema.md#multidimensional-chunks)
