@@ -17,6 +17,8 @@ import (
 // and fill values are packed in file order. The caller owns the destination.
 type Node struct {
 	Children           map[string]*Node
+	links              map[string]plannedLink
+	aliases            uint32
 	Attrs              map[string]*Values
 	Data               *Values
 	Null               bool
@@ -45,12 +47,14 @@ func (e *encoder) message(id byte, p []byte) error {
 }
 
 type writer struct {
-	deflater *zlib.Writer
-	level    int
-	dst      io.WriterAt
-	end      uint64
-	streams  map[*Node]*stream
-	fixed    map[*Node]uint64
+	pending   []pendingHeader
+	addresses map[*Node]uint64
+	deflater  *zlib.Writer
+	level     int
+	dst       io.WriterAt
+	end       uint64
+	streams   map[*Node]*stream
+	fixed     map[*Node]uint64
 }
 
 func (w *writer) emit(data []byte) (uint64, error) {
@@ -75,9 +79,12 @@ func Write(dst io.WriterAt, root *Node) (uint64, error) {
 	if root == nil || root.Data != nil {
 		return 0, ErrInvalid
 	}
-	w := writer{dst: dst, end: 48}
+	w := writer{dst: dst, end: 48, addresses: make(map[*Node]uint64)}
 	addr, err := w.object("/", root, 0)
 	if err != nil {
+		return 0, err
+	}
+	if err := w.resolveLinks(); err != nil {
 		return 0, err
 	}
 	return w.finish(addr)
@@ -111,6 +118,14 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		return addr, nil
 	}
 	var msgs encoder
+	var refs []hardRef
+	if node.aliases != 0 {
+		count := encoder{0}
+		count.u32(uint64(node.aliases) + 1)
+		if err := msgs.message(22, count); err != nil {
+			return 0, err
+		}
+	}
 	if node.Data == nil {
 		info := encoder{0, 0}
 		info.u64(Undefined)
@@ -132,6 +147,15 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 			link.u64(child)
 			if err := msgs.message(6, link); err != nil {
 				return 0, err
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(node.links)) {
+			link := node.links[name]
+			if err := msgs.message(6, link.body); err != nil {
+				return 0, err
+			}
+			if link.target != nil {
+				refs = append(refs, hardRef{len(msgs) - 8, link.target})
 			}
 		}
 	} else {
@@ -161,6 +185,18 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	}
 	header := encoder("OHDR\x02\x02")
 	header.u32(uint64(len(msgs)))
+	if node.aliases != 0 {
+		w.addresses[node] = w.end
+	}
+	if len(refs) > 0 {
+		addr := w.end
+		w.pending = append(w.pending, pendingHeader{addr, header, msgs, refs})
+		w.end += uint64(len(header) + len(msgs) + 4)
+		if w.end > math.MaxInt64 {
+			return 0, ErrLimit
+		}
+		return addr, nil
+	}
 	header = append(header, msgs...)
 	addr, err := w.emit(header.seal())
 	if err == nil && w.fixed != nil && node.Data != nil && !node.Unlimited {
@@ -201,7 +237,10 @@ func CheckType(t Datatype) error {
 }
 
 func encodeType(t Datatype, depth int) (encoder, error) {
-	if depth > 32 || t.Size == 0 || t.Size > math.MaxUint32 || t.BigEndian {
+	if depth > 32 || t.Size == 0 || t.Size > math.MaxUint32 || t.Variable && t.Class != "string" {
+		return nil, ErrUnsupported
+	}
+	if t.BigEndian && t.Class != "uint" && t.Class != "int" && t.Class != "float" {
 		return nil, ErrUnsupported
 	}
 	var b encoder
@@ -258,6 +297,56 @@ func encodeType(t Datatype, depth int) (encoder, error) {
 		}
 		b.u32(16)
 		b = append(b, 0x10, 0, 0, 0, 1, 0, 0, 0, 0, 0, 8, 0)
+	case "array", "enum":
+		if t.Base == nil {
+			return nil, ErrInvalid
+		}
+		base, err := encodeType(*t.Base, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		if t.Class == "array" {
+			n, err := ByteSize(t.Base.Size, t.Shape, t.Size)
+			if err != nil || uint64(n) != t.Size || len(t.Shape) == 0 || len(t.Shape) > 32 {
+				return nil, ErrInvalid
+			}
+			b = encoder{0x3a, 0, 0, 0}
+			b.u32(t.Size)
+			b = append(b, byte(len(t.Shape)))
+			for _, dim := range t.Shape {
+				b.u32(dim)
+			}
+			return append(b, base...), nil
+		}
+		if t.Base.Class != "int" && t.Base.Class != "uint" || t.Size != t.Base.Size || len(t.Members) == 0 || len(t.Members) > math.MaxUint16 {
+			return nil, ErrInvalid
+		}
+		b = encoder{0x38, byte(len(t.Members)), byte(len(t.Members) >> 8), 0}
+		b.u32(t.Size)
+		b = append(b, base...)
+		names := slices.Sorted(maps.Keys(t.Members))
+		for _, name := range names {
+			if !validName(name) {
+				return nil, ErrInvalid
+			}
+			b = append(b, name...)
+			b = append(b, 0)
+		}
+		seen := make(map[uint64]bool)
+		for _, name := range names {
+			n := t.Members[name]
+			if seen[n] {
+				return nil, ErrInvalid
+			}
+			seen[n] = true
+			b, err = AppendUint(b, int(t.Size), n)
+			if err != nil {
+				return nil, err
+			}
+			if t.Base.BigEndian {
+				slices.Reverse(b[len(b)-int(t.Size):])
+			}
+		}
 	case "compound":
 		if len(t.Fields) == 0 || len(t.Fields) > math.MaxUint16 {
 			return nil, ErrInvalid
@@ -287,7 +376,27 @@ func encodeType(t Datatype, depth int) (encoder, error) {
 	default:
 		return nil, ErrUnsupported
 	}
+	if t.BigEndian {
+		b[1] |= 1
+	}
 	return b, nil
+}
+
+func HasHeap(t Datatype) bool {
+	if t.Variable || t.Class == "vlen" {
+		return true
+	}
+	if t.Class == "array" && t.Base != nil {
+		return HasHeap(*t.Base)
+	}
+	if t.Class == "compound" {
+		for _, f := range t.Fields {
+			if HasHeap(f.Type) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (w *writer) pack(v *Values) ([]byte, error) {
@@ -298,6 +407,13 @@ func (w *writer) pack(v *Values) ([]byte, error) {
 	if !v.Type.Variable && v.Type.Class != "vlen" {
 		if len(v.Raw) != n {
 			return nil, ErrInvalid
+		}
+		if HasHeap(v.Type) {
+			for _, x := range v.Raw {
+				if x != 0 {
+					return nil, ErrUnsupported
+				}
+			}
 		}
 		return v.Raw, nil
 	}

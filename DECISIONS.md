@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-15 — Create linked files in Go (accepted)
+
+`Inputs.Links` names hard, soft and external links for `Create`. This
+keeps creation separate from validation and allows TOM to generate real
+cycles and aliases without a C generator. Use keyed literals; positional
+`Inputs` callers must add the field. Keep the original TOM acceptance
+files here as independent reader references. Recording plans remain trees.
+
 ## 2026-12-15 — Dynamic recording (accepted)
 
 Support schema-checked `Define`, `SetAttributes` and null dataset creation.

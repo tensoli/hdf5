@@ -2,9 +2,11 @@ package schema
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +26,99 @@ const measurement = `{
    }
  }
 }`
+
+func TestCreateLinkedTypes(t *testing.T) {
+	s := compile(t, `{"required":["a","z","alias","table"],"properties":{
+	"a":{"kind":"group","required":["local"]},
+	"z":{"dtype":"float64","shape":[1]},
+	"table":{"shape":[2],"dtype":{"type":"compound","fields":{
+	"code":{"type":"enum","base":"int16","members":{"minus":-1,"two":2}},
+	"vector":{"type":"array","shape":[3],"base":"float32"},
+	"bytes":{"type":"vlen","base":"uint8"}}}}}}`)
+	in := Inputs{Values: map[string]*format.Values{
+		"/z": {Type: format.Datatype{Class: "float", Size: 8, BigEndian: true}, Shape: []uint64{1}, Raw: binary.BigEndian.AppendUint64(nil, math.Float64bits(1.5))},
+	}, Links: map[string]format.LinkTarget{
+		"/a/root": {Hard: "/"}, "/a/local": {Hard: "/z"}, "/alias": {Soft: "a/local"},
+		"/external": {ExternalFile: "elsewhere.h5", ExternalPath: "/z"}, "/loop": {Soft: "/loop"},
+	}}
+	path := filepath.Join(t.TempDir(), "links.h5")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err = s.Create(f, in); err != nil {
+		t.Fatal(err)
+	}
+	src := source(t, path)
+	m, err := format.Inspect(src, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := m.Lookup("/z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias, err := m.Lookup("/a/root/alias")
+	if err != nil || alias != z {
+		t.Fatal("lost hard-link identity", err)
+	}
+	v, err := m.Read(src, "/alias", nil, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := format.Numbers[float64](v)
+	if err != nil || !slices.Equal(x, []float64{1.5}) {
+		t.Fatal(x, err)
+	}
+	if _, err = m.Lookup("/external"); !errors.Is(err, format.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if _, err = m.Lookup("/loop"); !errors.Is(err, format.ErrLimit) {
+		t.Fatal(err)
+	}
+	if _, err := exec.LookPath("h5dump"); err == nil {
+		out, err := exec.Command("h5dump", path).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		for _, want := range []string{"HARDLINK", "SOFTLINK", "EXTERNAL_LINK", "H5T_IEEE_F64BE", "1.5", "H5T_ENUM", "minus", "H5T_ARRAY", "H5T_VLEN"} {
+			if !bytes.Contains(out, []byte(want)) {
+				t.Fatalf("missing %s: %s", want, out)
+			}
+		}
+	}
+}
+
+func TestInvalidCreationLinks(t *testing.T) {
+	s := compile(t, `{"kind":"group"}`)
+	for _, link := range []format.LinkTarget{{}, {Hard: "/no"}, {Hard: "/", Soft: "x"}, {ExternalFile: "x"}, {Soft: "x\u0000y"}} {
+		if _, err := s.Plan(Inputs{Links: map[string]format.LinkTarget{"/link": link}}); err == nil {
+			t.Fatalf("accepted %+v", link)
+		}
+	}
+	if _, err := s.Begin(nil, Inputs{Links: map[string]format.LinkTarget{"/link": {Hard: "/"}}}); !errors.Is(err, format.ErrUnsupported) {
+		t.Fatal(err)
+	}
+}
+
+func TestRejectNonzeroNestedHeapReference(t *testing.T) {
+	s := compile(t, `{"required":["table"],"properties":{"table":{"shape":[1],"dtype":{"type":"compound","fields":{"bytes":{"type":"vlen","base":"uint8"}}}}}}`)
+	plan, err := s.Plan(Inputs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := plan.Children["table"].Data
+	v.Raw[0] = 1
+	f, err := os.CreateTemp(t.TempDir(), "invalid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := s.Create(f, Inputs{Values: map[string]*format.Values{"/table": v}}); !errors.Is(err, format.ErrUnsupported) {
+		t.Fatal(err)
+	}
+}
 
 func TestRowSources(t *testing.T) {
 	s := compile(t, `{"properties":{"signals":{"properties":{

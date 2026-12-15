@@ -21,6 +21,9 @@ type Recording struct {
 }
 
 func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
+	if len(in.Links) != 0 {
+		return nil, fmt.Errorf("links require Create: %w", format.ErrUnsupported)
+	}
 	if s.schema == nil {
 		return nil, fmt.Errorf("recording requires a schema")
 	}

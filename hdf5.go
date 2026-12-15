@@ -11,21 +11,22 @@ import (
 
 // Metadata returned by a Reader is shared. Treat it as read-only.
 type (
-	Source    = format.Source
-	Object    = format.Object
-	Link      = format.Link
-	Attribute = format.Attribute
-	Dataset   = format.Dataset
-	Datatype  = format.Datatype
-	Dataspace = format.Dataspace
-	Field     = format.Field
-	Filter    = format.Filter
-	Selection = format.Selection
-	Values    = format.Values
-	Number    = format.Number
-	Error     = format.Error
-	Inputs    = schema.Inputs
-	RowSource = format.RowSource
+	Source     = format.Source
+	Object     = format.Object
+	Link       = format.Link
+	LinkTarget = format.LinkTarget
+	Attribute  = format.Attribute
+	Dataset    = format.Dataset
+	Datatype   = format.Datatype
+	Dataspace  = format.Dataspace
+	Field      = format.Field
+	Filter     = format.Filter
+	Selection  = format.Selection
+	Values     = format.Values
+	Number     = format.Number
+	Error      = format.Error
+	Inputs     = schema.Inputs
+	RowSource  = format.RowSource
 )
 
 // Undefined denotes an unlimited maximum extent or absent file address.

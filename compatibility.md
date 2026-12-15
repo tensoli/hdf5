@@ -53,8 +53,10 @@ unselected chunk.
 ## File writer
 
 The writer emits standard v3 superblocks, v2 object headers, compact
-links and attributes, little-endian numerical data, packed compounds,
-fixed and variable strings and variable-length byte sequences. It supports
+hard, soft and external links, compact attributes, little- or big-endian
+numerical data, packed compounds, enums, arrays, fixed and variable strings
+and variable-length byte sequences. Nested variable-length fields require
+zero-initialized records. It supports
 contiguous data and full-width row chunks, including decimal scale-offset
 for float64, shuffle and deflate. Fixed arrays use one checksummed block
 with up to 1,048,576 chunks and new extensible arrays are limited to 65,476

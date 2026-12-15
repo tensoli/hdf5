@@ -134,6 +134,37 @@ func concrete(t *datatype) (format.Datatype, error) {
 			dt.Size = uint64(t.length)
 			dt.Padding = 1
 		}
+	case "enum", "array":
+		if t.base == nil {
+			return dt, errors.New("missing base type")
+		}
+		base, err := concrete(t.base)
+		if err != nil {
+			return dt, err
+		}
+		dt.Base = &base
+		if t.name == "array" {
+			n, err := format.ByteSize(base.Size, t.shape, math.MaxUint32)
+			if err != nil {
+				return dt, err
+			}
+			dt.Size, dt.Shape = uint64(n), t.shape
+			break
+		}
+		if base.Class != "int" && base.Class != "uint" {
+			return dt, errors.New("enum requires an integer base")
+		}
+		dt.Size = base.Size
+		dt.Members = make(map[string]uint64)
+		for name, value := range t.members {
+			raw, err := literal(base, json.Number(value))
+			if err != nil {
+				return dt, err
+			}
+			var buf [8]byte
+			copy(buf[:], raw)
+			dt.Members[name] = binary.LittleEndian.Uint64(buf[:])
+		}
 	case "compound":
 		if len(t.fields) == 0 {
 			return dt, errors.New("missing compound fields")
@@ -143,7 +174,7 @@ func concrete(t *datatype) (format.Datatype, error) {
 			if err != nil {
 				return dt, err
 			}
-			if member.Variable || member.Class == "vlen" || member.Size > math.MaxUint32-dt.Size {
+			if member.Size > math.MaxUint32-dt.Size {
 				return dt, format.ErrUnsupported
 			}
 			dt.Fields = append(dt.Fields, format.Field{Name: name, Type: member, Offset: dt.Size})
@@ -215,7 +246,11 @@ func literal(dt format.Datatype, x any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return binary.LittleEndian.AppendUint64(nil, raw)[:dt.Size], nil
+	b := binary.LittleEndian.AppendUint64(nil, raw)[:dt.Size]
+	if dt.BigEndian {
+		slices.Reverse(b)
+	}
+	return b, nil
 }
 
 // Inputs are consumed only for explicitly named nodes. Reading them does
@@ -224,6 +259,8 @@ type Inputs struct {
 	Dimensions map[string]uint64
 	Values     map[string]*format.Values
 	Rows       map[string]format.RowSource
+	// Links maps absolute link names to targets for Create only.
+	Links map[string]format.LinkTarget
 }
 
 func (s *Schema) Plan(in Inputs) (*format.Node, error) {
@@ -238,6 +275,9 @@ func (s *Schema) Plan(in Inputs) (*format.Node, error) {
 	}
 	if len(in.Rows) > 0 {
 		return nil, fmt.Errorf("unused row source %q", slices.Sorted(maps.Keys(in.Rows))[0])
+	}
+	if err := root.AddLinks(in.Links); err != nil {
+		return nil, err
 	}
 	return root, nil
 }
@@ -269,15 +309,30 @@ func (in Inputs) plan(path string, doc map[string]any, attr bool) (*format.Node,
 			prefix += "@"
 		}
 		for _, name := range required {
+			if _, ok := in.Links[prefix+name.(string)]; ok && !isAttr {
+				continue
+			}
 			if props[name.(string)] == nil {
 				return fmt.Errorf("%s%v: no concrete definition", prefix, name)
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(props)) {
 			childPath := prefix + name
+			if _, ok := in.Links[childPath]; ok && !isAttr {
+				if in.Values[childPath] != nil {
+					return fmt.Errorf("%s: link conflicts with value", childPath)
+				}
+				continue
+			}
 			_, rows := in.Rows[childPath]
 			if !slices.Contains(required, any(name)) && in.Values[childPath] == nil && !rows {
 				requested := false
+				for key := range in.Links {
+					if strings.HasPrefix(key, childPath+"/") {
+						requested = true
+						break
+					}
+				}
 				for key := range in.Rows {
 					if strings.HasPrefix(key, childPath+"/") {
 						requested = true
@@ -370,6 +425,9 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 			return format.ErrInvalid
 		}
 		delete(in.Values, path)
+		if err := format.CheckType(v.Type); err != nil {
+			return err
+		}
 		if err := t.check(readType(v.Type)); err != nil {
 			return err
 		}
@@ -391,7 +449,7 @@ func (in Inputs) dataset(path string, doc map[string]any, node *format.Node) err
 		}
 	}
 	if rows, ok := in.Rows[path]; ok {
-		if supplied || node.Unlimited || len(shape) == 0 || rows.Reader == nil || v.Type.Variable || v.Type.Class == "vlen" {
+		if supplied || node.Unlimited || len(shape) == 0 || rows.Reader == nil || format.HasHeap(v.Type) {
 			return errors.New("row source requires a fixed dataset without explicit values")
 		}
 		delete(in.Rows, path)

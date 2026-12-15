@@ -69,6 +69,26 @@ quantum of zero encode as zero. Omit this key for lossless storage.
 Numeric `fill` initializes missing values; a scalar `default` can
 initialize a dataset or attribute. Explicit values take precedence.
 
+`Schema.Create` accepts `Inputs.Links` for additional links in existing
+groups. Use keyed `Inputs` literals. For example, given a group `/1`
+containing a dataset `t`:
+
+```go
+in.Links = map[string]hdf5.LinkTarget{
+    "/1/root":   {Hard: "/"},
+    "/1/a":      {Hard: "/1/t"},
+    "/1/b":      {Soft: "t"},
+    "/external": {ExternalFile: "schema.h5", ExternalPath: "/1/t"},
+}
+```
+
+Specify exactly one target kind. Hard targets must be absolute paths to
+concrete objects. Soft and external targets may be dangling; the writer
+never opens external files. `Begin` and `Define` reject links.
+Creation supports integer enums, array datatypes, and zero-initialized
+compound records with variable-length fields. Explicit big-endian numeric
+values require `Datatype.BigEndian` and file-order `Raw` bytes.
+
 The internal creation planner resolves concrete required `properties` and
 optional nodes with supplied values. Patterns alone cannot supply names.
 Use absolute dataset paths and `/@name` for attributes. Supply explicit

@@ -111,7 +111,7 @@ func plannedObject(n *format.Node, depth int) (*object, error) {
 
 func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
 	parts, err := names(path)
-	if err != nil || len(parts) == 0 || spec == nil || spec.schema == nil || len(in.Rows) > 0 {
+	if err != nil || len(parts) == 0 || spec == nil || spec.schema == nil || len(in.Rows) > 0 || len(in.Links) > 0 {
 		return fmt.Errorf("%s: invalid group definition", path)
 	}
 	parent, node := r.root, r.plan

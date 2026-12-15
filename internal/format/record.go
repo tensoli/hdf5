@@ -67,6 +67,9 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 		!slices.Equal(v.Shape[1:], node.Chunks[1:]) || node.Deflate != nil && (*node.Deflate < 0 || *node.Deflate > 9) {
 		return ErrInvalid
 	}
+	if v.Type.Class != "vlen" && !v.Type.Variable && HasHeap(v.Type) {
+		return ErrUnsupported
+	}
 	size, err := ByteSize(v.Type.Size, node.Chunks, 64<<20)
 	if err != nil {
 		return err

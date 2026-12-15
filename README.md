@@ -62,6 +62,8 @@ use `Define` for late groups, `Append` for rows, `SetAttributes` for
 metadata changes, then `Flush` or `Finish`. Close the file in the application.
 Use keyed `Inputs` literals. For fixed datasets, [row sources](schema.md#row-sources)
 stream committed data directly from open files.
+`Create` also supports hard, soft and external links through
+[`Inputs.Links`](schema.md#creation), including hard links to ancestors.
 
 ## Development
 

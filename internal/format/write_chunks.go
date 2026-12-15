@@ -99,7 +99,7 @@ func (w *writer) dataset(msgs *encoder, node *Node) error {
 	}
 	pipeline := encoder{2, 0}
 	if d := node.ScaleOffset; d != nil {
-		if *d < 0 || *d > 15 || v.Type.Class != "float" || v.Type.Size != 8 || node.Fill != nil {
+		if *d < 0 || *d > 15 || v.Type.Class != "float" || v.Type.Size != 8 || v.Type.BigEndian || node.Fill != nil {
 			return ErrUnsupported
 		}
 		pipeline[1]++
