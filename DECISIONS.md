@@ -56,3 +56,10 @@ Supply [row sources](schema.md#row-sources) for packed or interleaved files.
 This avoids mapping the whole spool or copying every channel into memory.
 Existing keyed `Inputs` literals still work; use keyed fields in place of
 positional literals.
+
+## 2026-12-15 — Modernize synthetic test fixtures (accepted)
+
+Use HDF5 tools to migrate outdated application test data instead of
+expanding legacy support solely to run tests. Verify logical equivalence
+and inspect actual object headers and indexes after repacking. Preserve
+the independent producer-output corpus for compatibility checks.

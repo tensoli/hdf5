@@ -57,6 +57,9 @@ to prioritize work.
   Record producer version, acquisition mode, relevant encodings and the
   reference tool version for each fixture when known. Preserve originals.
   Test repacked copies separately and report any conversion requirement.
+- Modernize synthetic application test fixtures with `h5repack`. Verify
+  the resulting headers, indexes, links and values with independent tools.
+  Do not implement legacy encodings solely for TIS, TUP or TOM test data.
 - Compare paths, links, attributes, datatypes, current and maximum dimensions,
   and decoded values with an independent reader such as h5py or `h5dump`.
   Include partial reads across chunk boundaries and the final partial chunk.

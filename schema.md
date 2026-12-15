@@ -110,7 +110,9 @@ integration work.
 
 The vocabulary, dimension binding and datatype constraints are adapted
 from TOM `0c91956d8250b87ef0b713c1669effa9d7a0ce6d`. The fixture files
-`preview.h5` and `schema.h5` come from TOM's CLI and store tests respectively.
+`preview.h5` and `schema.h5` come from TOM's CLI and store tests respectively,
+repacked to v3 superblocks with HDF5 2.3.0 `h5repack` (`--latest` for
+preview, `--low=3 --high=3` for the nested compound fixture).
 `preview.json` and `links.json` serialize the corresponding YAML schemas.
 Run `CGO_ENABLED=0 go test ./internal/schema` for adapted TOM tests and
 producer checks. The producer checks use focused constraints; they are
