@@ -80,6 +80,18 @@ func Run(args []string, out, stderr io.Writer) int {
 	r.Flags().StringVar(&a.slice, "slice", "", "zero-based start:stop:step per axis, separated by commas")
 	r.Flags().StringVar(&a.field, "field", "", "comma-separated compound fields")
 	r.Flags().StringVar(&a.format, "format", "", "yaml, json or csv")
+	var table tableOptions
+	tc := add("table FILE PATH", "Display records, vectors or a matrix as a table", 2, 2, func(args []string) error { return a.table(args, table) })
+	tf := tc.Flags()
+	tf.StringVar(&table.field, "field", "", "comma-separated record fields or group members in display order")
+	tf.StringVar(&table.slice, "slice", "", "zero-based start:stop:step per axis, separated by commas")
+	tf.IntVar(&table.limit, "limit", 0, "maximum displayed rows (default: fit terminal)")
+	tf.BoolVar(&table.all, "all", false, "show all selected rows and columns")
+	tf.BoolVar(&table.types, "types", false, "show column datatypes")
+	tf.IntVar(&table.width, "width", 0, "terminal width in columns (default: auto)")
+	tf.StringVar(&table.color, "color", "auto", "auto, always or never")
+	tf.BoolVar(&table.ascii, "ascii", false, "use plain ASCII without color")
+	tc.MarkFlagsMutuallyExclusive("all", "limit")
 	var plot plotOptions
 	pc := add("plot FILE PATH", "Plot a numeric series or heatmap in the terminal", 2, 2, func(args []string) error { return a.plot(args, plot) })
 	pf := pc.Flags()

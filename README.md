@@ -68,12 +68,17 @@ The executable needs no external HDF5 tools. Cobra and YAML are CLI-only.
 hdf5 tree testdata/tup-pda.hd5 --attributes
 hdf5 dump testdata/tis-mrm.hd5
 hdf5 read testdata/tup-pda.hd5 /pda/scan --slice '0:2,:'
+hdf5 table testdata/tis-mrm.hd5 /ms/function/1/channels/definition --types
 hdf5 plot testdata/tup-boundary.hd5 /pda/channel_1
 hdf5 plot testdata/tis-profile.hd5 /ms/function/1/continuum
 hdf5 schema testdata/tis-mrm.hd5 > schema.yaml
 hdf5 check schema.yaml --creation
 hdf5 validate testdata/tis-mrm.hd5 schema.yaml
 ```
+
+[`table`](docs/cli.md#terminal-tables) displays records, vectors, matrices
+and groups of equal-length vectors with original row indices. Use `--field`
+to choose columns, `--slice` to select rows and `--all` to expand the preview.
 
 [`plot`](docs/cli.md#terminal-plots) renders numeric vectors as terminal
 charts and matrices as heatmaps. It recognizes PDA wavelengths and TIS

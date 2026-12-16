@@ -1,5 +1,12 @@
 # HDF5 decisions
 
+## 2026-12-16 — Terminal tables (accepted)
+
+Use a dedicated [`table`](docs/cli.md#terminal-tables) command for human
+inspection. Reuse `read` selection syntax and preserve source indices so a
+preview can guide a subsequent read. Fit rows and columns to the terminal
+without interpreting application-specific sentinel values.
+
 ## 2026-12-15 — Terminal plots (accepted)
 
 Render [numeric plots](docs/cli.md#terminal-plots) in the standalone CLI

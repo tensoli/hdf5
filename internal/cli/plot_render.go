@@ -10,22 +10,9 @@ import (
 	"unicode"
 )
 
-func (c *chart) fit(a *app) {
-	var cols, rows int
+func (a *app) terminal() (cols, rows int) {
 	if f, ok := a.out.(*os.File); ok {
 		cols, rows = terminalSize(f)
-	}
-	term := os.Getenv("TERM")
-	_, noColor := os.LookupEnv("NO_COLOR")
-	if !c.ascii && (c.color == "always" || c.color == "auto" && a.color && !noColor && term != "dumb") {
-		switch {
-		case c.color == "always" || strings.Contains(term, "direct") || strings.Contains(os.Getenv("COLORTERM"), "truecolor") || os.Getenv("COLORTERM") == "24bit":
-			c.colors = 24
-		case strings.Contains(term, "256color"):
-			c.colors = 8
-		default:
-			c.colors = 4
-		}
 	}
 	if cols == 0 {
 		cols, _ = strconv.Atoi(os.Getenv("COLUMNS"))
@@ -38,6 +25,27 @@ func (c *chart) fit(a *app) {
 	}
 	if rows <= 0 {
 		rows = 24
+	}
+	return cols, rows
+}
+
+func (a *app) useColor(mode string, ascii bool) bool {
+	_, noColor := os.LookupEnv("NO_COLOR")
+	return !ascii && (mode == "always" || mode == "auto" && a.color && !noColor && os.Getenv("TERM") != "dumb")
+}
+
+func (c *chart) fit(a *app) {
+	cols, rows := a.terminal()
+	term := os.Getenv("TERM")
+	if a.useColor(c.color, c.ascii) {
+		switch {
+		case c.color == "always" || strings.Contains(term, "direct") || strings.Contains(os.Getenv("COLORTERM"), "truecolor") || os.Getenv("COLORTERM") == "24bit":
+			c.colors = 24
+		case strings.Contains(term, "256color"):
+			c.colors = 8
+		default:
+			c.colors = 4
+		}
 	}
 	if c.width == 0 {
 		c.width = min(4096, max(1, cols-13-len(c.x.label)))

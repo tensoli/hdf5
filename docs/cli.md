@@ -20,6 +20,7 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
   a one-million-element presentation limit.
 - `version`: report Go and build information.
 - `plot FILE PATH`: draw a [terminal plot](#terminal-plots).
+- `table FILE PATH`: display a [terminal table](#terminal-tables).
 - `verify FILE`: decode all locally stored datasets and attributes, checking
   checksums where present. Does not follow external links.
 - `stats FILE PATH`: finite count, non-finite count (`missing`), minimum,
@@ -27,6 +28,38 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 - `diff BEFORE AFTER [--storage] [--values] [--ignore-dimensions]`:
   compare object paths, links, types, shapes and attributes. Storage and
   dataset contents are opt-in. Value comparison requires dimensions.
+
+## Terminal tables
+
+```text
+hdf5 table FILE PATH [--field NAME,...] [--slice EXPR] [--limit N | --all]
+    [--types] [--width N] [--color auto|always|never] [--ascii]
+```
+
+```sh
+hdf5 table testdata/tis-mrm.hd5 /ms/function/1/channels/definition --field product_mz,ordinal
+hdf5 table testdata/tis-profile.hd5 /ms/events --types
+hdf5 table testdata/tup-boundary.hd5 /pda/scan --slice '0:129:2,:' --limit 6
+```
+
+Each row represents a compound record, vector element, matrix row or the
+same index across a group's equal-length vectors. Use `--field` to select
+and order record fields or direct group members. Matrix columns use their
+original indices. `--slice` follows `read` syntax and preserves row numbers.
+
+The preview fits the terminal (fallback 80×24), reading the first and last
+rows when the selection exceeds the available lines or `--limit`. Zero
+restores automatic width or row count. The footer counts selected rows and
+fields, including hidden columns. Wide records prioritize text columns;
+`--all` disables clipping and shows the complete selection within the read
+and presentation limits (64 MiB per read, 1,048,576 cells). Use `--slice`
+for larger selections.
+
+`--types` adds a datatype row. RFC 3339 timestamps with a common date and
+offset in the displayed rows share a footer label. Empty strings stay blank
+and numeric values such as `-1` remain visible. Color defaults to `auto`
+as for `plot`. `--ascii` disables color and replaces non-ASCII characters.
+Use `read --json` or `read --format csv` for machine-readable values.
 
 ## Terminal plots
 
