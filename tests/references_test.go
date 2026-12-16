@@ -131,7 +131,12 @@ func checkNative(t *testing.T, source, file string) {
 	}
 	dir := t.TempDir()
 	probe := filepath.Join(dir, "check")
-	build := exec.Command("h5cc", src, "-o", probe)
+	args := []string{src, "-o", probe}
+	if source == "check-scales.c" {
+		// Some h5cc wrappers only link the core library by default.
+		args = append(args, "-lhdf5_hl")
+	}
+	build := exec.Command("h5cc", args...)
 	build.Dir = dir
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)

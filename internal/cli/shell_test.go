@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -69,11 +68,12 @@ func TestShellStopsOnError(t *testing.T) {
 func TestShellSnapshot(t *testing.T) {
 	var out bytes.Buffer
 	s := shell{out: &out, stderr: &out}
-	name := filepath.Join(t.TempDir(), "with space.h5")
+	name := "with space.h5"
 	data, err := os.ReadFile("../../testdata/tup-pda.hd5")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Chdir(t.TempDir())
 	if err = os.WriteFile(name, data, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -84,9 +84,9 @@ func TestShellSnapshot(t *testing.T) {
 	if err = s.execute("cd pda"); err != nil {
 		t.Fatal(err)
 	}
-	if err = os.Remove(name); err != nil {
-		t.Fatal(err)
-	}
+	// Make the relative path unavailable without unlinking an open file
+	// (which Windows disallows). The original snapshot must stay readable.
+	t.Chdir(t.TempDir())
 	if s.execute("reload") == nil {
 		t.Fatal("unexpected reload")
 	}

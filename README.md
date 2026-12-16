@@ -95,11 +95,10 @@ continuum scans, preserves peaks by default and uses color automatically.
 
 ## Go API
 
-Use Go 1.27 or later with Git access to the private repository. From your
-application module, install the current development revision:
+Use Go 1.27 or later. From your application module, run:
 
 ```sh
-GOPRIVATE=github.com/tensoli go get github.com/tensoli/hdf5@main
+go get github.com/tensoli/hdf5
 ```
 
 Import `"github.com/tensoli/hdf5"` and use the `hdf5` package:
