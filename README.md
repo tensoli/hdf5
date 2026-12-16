@@ -62,9 +62,12 @@ the ordinary HDF5 reader; there is no NetCDF runtime dependency.
 
 Build with `go build ./cmd/hdf5` or install with `go install ./cmd/hdf5`.
 See the [CLI reference](docs/cli.md).
-The executable needs no external HDF5 tools. Cobra and YAML are CLI-only.
+The executable needs no external HDF5 tools. Cobra, YAML, readline and
+shellwords are CLI-only.
 
 ```sh
+hdf5 shell testdata/tup-boundary.hd5 --cd /pda
+hdf5 axes testdata/tup-pda.hd5 /pda/scan
 hdf5 tree testdata/tup-pda.hd5 --attributes
 hdf5 dump testdata/tis-mrm.hd5
 hdf5 read testdata/tup-pda.hd5 /pda/scan --slice '0:2,:'
@@ -75,6 +78,14 @@ hdf5 schema testdata/tis-mrm.hd5 > schema.yaml
 hdf5 check schema.yaml --creation
 hdf5 validate testdata/tis-mrm.hd5 schema.yaml
 ```
+
+The read-only [`shell`](docs/cli.md#interactive-shell) keeps a file open
+while you navigate with `cd`, `ls`, `lw` and `la`. Use relative paths,
+Tab completion and session history. `reload` refreshes the snapshot.
+
+[`axes`](docs/cli.md#dataset-axes) lists dimensions and attached HDF5
+coordinate scales, including units, range and spacing. Dataset `info`
+includes the same summaries.
 
 [`table`](docs/cli.md#terminal-tables) displays records, vectors, matrices
 and groups of equal-length vectors with original row indices. Use `--field`

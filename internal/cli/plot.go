@@ -238,11 +238,11 @@ func (a *app) plot(args []string, opts plotOptions) error {
 	if opts.width < 0 || opts.width > 4096 || opts.height < 0 || opts.height > 1024 {
 		return fmt.Errorf("plot size exceeds 0..4096 columns or 0..1024 rows")
 	}
-	f, err := inspect.Open(args[0])
+	f, err := a.open(args[0])
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer a.release(f)
 	p := args[1]
 	o, err := f.Lookup(p)
 	if err != nil || !strings.HasPrefix(p, "/") {

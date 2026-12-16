@@ -14,6 +14,7 @@ type tableOptions struct {
 	field, slice, color string
 	limit, width        int
 	all, types, ascii   bool
+	window              int // shell head (positive) or tail (negative)
 }
 
 type tableColumn struct {
@@ -49,11 +50,11 @@ func (a *app) table(args []string, opts tableOptions) error {
 		}
 		opts.limit = max(1, lines-7)
 	}
-	f, err := inspect.Open(args[0])
+	f, err := a.open(args[0])
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer a.release(f)
 	p := args[1]
 	o, err := f.Lookup(p)
 	if !strings.HasPrefix(p, "/") || err != nil {
@@ -148,6 +149,13 @@ func (t *tableView) load(f *inspect.File, p string, o *format.Object) error {
 	s, err := inspect.Selection(expr, shape)
 	if err != nil {
 		return err
+	}
+	if t.window > 0 {
+		s.Count[0] = min(s.Count[0], uint64(t.window))
+	} else if t.window < 0 {
+		n := min(s.Count[0], uint64(-t.window))
+		s.Start[0] += (s.Count[0] - n) * s.Stride[0]
+		s.Count[0] = n
 	}
 	t.rows = s.Count[0]
 	t.fields = uint64(len(t.columns) - 1)

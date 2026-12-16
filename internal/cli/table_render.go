@@ -152,10 +152,18 @@ func (t *tableView) layout() ([]tableColumn, string) {
 }
 
 func (t *tableView) render(a *app) error {
+	return t.renderGrid(a, true)
+}
+
+func (t *tableView) renderGrid(a *app, footerEnabled bool) error {
 	cols, date := t.layout()
+	gapWidth := 2
+	if !footerEnabled {
+		gapWidth = 1
+	}
 	rowWidth := 0
 	for _, c := range cols {
-		rowWidth += c.width + 2
+		rowWidth += c.width + gapWidth
 	}
 	if rowWidth > 1<<20 || len(cols[0].cells) > (128<<20)/rowWidth {
 		return fmt.Errorf("table too large to render; use --slice or --field")
@@ -182,7 +190,7 @@ func (t *tableView) render(a *app) error {
 		}
 		for i, c := range cols[:end] {
 			if i > 0 {
-				fmt.Fprint(w, "  ")
+				fmt.Fprint(w, strings.Repeat(" ", gapWidth))
 			}
 			var s, style string
 			switch row {
@@ -229,6 +237,9 @@ func (t *tableView) render(a *app) error {
 		if i+1 == t.breakAt {
 			fmt.Fprintf(w, "%*s\n", cols[0].width, gap)
 		}
+	}
+	if !footerEnabled {
+		return w.Flush()
 	}
 	fmt.Fprintln(w)
 	count := func(n uint64, unit string) string {

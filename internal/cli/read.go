@@ -9,11 +9,11 @@ import (
 )
 
 func (a *app) read(args []string) error {
-	f, err := inspect.Open(args[0])
+	f, err := a.open(args[0])
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer a.release(f)
 	p := args[1]
 	if !strings.HasPrefix(p, "/") {
 		return fmt.Errorf("expected absolute path")

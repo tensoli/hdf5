@@ -11,7 +11,9 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 - `tree FILE [PATH] [--depth N] [--attributes] [--fields] [--storage]`:
   display groups, `@attributes`, `.fields`, hard aliases (`=>`) and
   symbolic links (`->`). External targets are never opened.
-- `info FILE [PATH] [--recursive]`: file totals or physical object metadata.
+- `info FILE [PATH] [--recursive]`: file totals or physical object metadata
+  including [dataset axes](#dataset-axes).
+- `axes FILE PATH [--json]`: show dimensions and attached coordinate scales.
 - `read FILE PATH [--slice '0:10:2,:'] [--field a,b] [--format csv]`:
   zero-based start:stop:step per axis, excluding stop. Integer indices
   preserve rank. Select attributes with `/@name` or `/dataset/@name`.
@@ -21,6 +23,7 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 - `version`: report Go and build information.
 - `plot FILE PATH`: draw a [terminal plot](#terminal-plots).
 - `table FILE PATH`: display a [terminal table](#terminal-tables).
+- `shell FILE [--cd PATH]`: start a [read-only shell](#interactive-shell).
 - `verify FILE`: decode all locally stored datasets and attributes, checking
   checksums where present. Does not follow external links.
 - `stats FILE PATH`: finite count, non-finite count (`missing`), minimum,
@@ -28,6 +31,91 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 - `diff BEFORE AFTER [--storage] [--values] [--ignore-dimensions]`:
   compare object paths, links, types, shapes and attributes. Storage and
   dataset contents are opt-in. Value comparison requires dimensions.
+
+## Dataset axes
+
+`hdf5 axes FILE PATH` (shell: `axes PATH`) lists each zero-based dimension,
+its label and length, and one row per attached HDF5 dimension scale in
+attachment order. Unattached dimensions show `-` for missing metadata.
+The command reports actual HDF5 associations, not plot-specific inferred
+coordinates. Scalars and null dataspaces have no axes.
+
+`axes --json` returns `path`, `dtype`, `shape` and `axes`. Dataset `info`
+includes the same `axes` sequence in YAML or JSON. Example entry:
+
+```yaml
+axis: 0
+label: time
+dataset: /time
+dtype: float64
+length: 120
+units: s
+min: 0
+max: 59.5
+step: 0.5
+```
+
+`length` is the data dimension's extent. `scale_shape` records a differing
+scale shape. Both commands scan numeric coordinate vectors in bounded
+blocks, without reading the measurement payload. `min` and `max` use finite
+coordinates. `step` is the signed difference between consecutive values,
+allowing for floating-point rounding. Uneven spacing gives `step: variable`
+with `step_min` and `step_max`. Missing or non-finite coordinates or fewer
+than two points leave spacing unspecified. Recursive `info` summarizes each
+shared coordinate vector once per invocation.
+
+## Interactive shell
+
+`hdf5 shell FILE [--cd PATH]` opens a snapshot at `/` or the specified
+group. The shell starts directly at the filename and group prompt. Inside
+the shell, omit the filename and use relative or absolute HDF5 paths.
+
+```console
+$ hdf5 shell testdata/tup-boundary.hd5
+tup-boundary.hd5:/> cd pda
+tup-boundary.hd5:/pda> lw
+channel_1  float64[129]
+scan       float64[129, 2]
+tup-boundary.hd5:/pda> la scan
+tup-boundary.hd5:/pda> axes scan
+tup-boundary.hd5:/pda> read scan/@units
+tup-boundary.hd5:/pda> table scan --slice '124:129:2,:'
+tup-boundary.hd5:/pda> plot channel_1
+tup-boundary.hd5:/pda> stat scan
+tup-boundary.hd5:/pda> exit
+```
+
+| Commands | Behavior |
+| --- | --- |
+| `pwd`, `cd [PATH]` | Print or change group. `cd` returns to `/`, `cd ..` goes up, `cd -` swaps with the previous group. |
+| `ls [PATH]`, `lw [PATH]`, `la [PATH]` | List names, show types and dimensions, or include attributes. |
+| `find PATTERN` | Match a glob against descendant names, or relative paths if the pattern contains `/`. |
+| `tree`, `info`, `dump`, `attrs` | Optional path defaults to the current group. `attrs` shows only the object's attributes. |
+| `fields PATH`, `read PATH` | Inspect compound fields or read values. Use `PATH/@name` for attributes. |
+| `axes PATH` | Show dimension labels, coordinate datasets, types, lengths, units, ranges and spacing. |
+| `head PATH [N]`, `tail PATH [N]` | First or last N rows as a table (default 10). |
+| `table PATH`, `plot PATH`, `stat PATH` | Use the standalone flags. `stats` also works inside the shell. |
+| `file`, `open FILE`, `reload` | Summarize, switch to a file's root, or refresh the snapshot, retaining the current group if available. |
+| `schema`, `validate SCHEMA`, `verify`, `diff FILE` | Operate on the entire file. Comparison and schema filenames are local filesystem paths. |
+| `help [COMMAND]`, `version`, `history`, `clear`, `exit` | Show usage, print version or session history, clear the terminal or quit. |
+
+Tab completes commands, paths, attributes, fields and flags. Quote names
+containing spaces or escape spaces with `\`. Up/Down and Ctrl+R recall
+session history. Ctrl+C cancels input or interrupts ongoing reads; Ctrl+D
+exits. No history is saved to disk. Use `--json` on individual structured
+commands. Input is parsed as arguments, without OS command execution.
+
+Piped input runs one command per line without a prompt or greeting. Errors
+stop the script and report the line number. Interactive errors return to
+the prompt. Use a filename for `validate` because stdin carries commands.
+
+```sh
+hdf5 shell testdata/tis-mrm.hd5 --cd /ms/function/1/channels <<'EOF'
+fields definition
+table definition --field ordinal,product_mz
+stat intensity
+EOF
+```
 
 ## Terminal tables
 

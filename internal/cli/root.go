@@ -20,6 +20,7 @@ import (
 
 type app struct {
 	out                                          io.Writer
+	current                                      *inspect.File
 	json, color                                  bool
 	depth                                        int
 	limit                                        uint64
@@ -29,16 +30,33 @@ type app struct {
 
 var mismatch = errors.New("comparison failed")
 
-func Run(args []string, out, stderr io.Writer) int {
+// Shell commands borrow the session snapshot. Standalone commands own it.
+func (a *app) open(name string) (*inspect.File, error) {
+	if a.current != nil {
+		return a.current, nil
+	}
+	return inspect.Open(name)
+}
+
+func (a *app) release(f *inspect.File) {
+	if f != a.current {
+		f.Close()
+	}
+}
+
+func newApp(out io.Writer) *app {
 	a := &app{out: out}
 	if f, ok := out.(*os.File); ok {
 		st, err := f.Stat()
 		a.color = err == nil && st.Mode()&os.ModeCharDevice != 0 && os.Getenv("NO_COLOR") == ""
 	}
+	return a
+}
+
+func (a *app) commands(stderr io.Writer) *cobra.Command {
 	root := &cobra.Command{Use: "hdf5", Short: "Inspect, validate and create HDF5 files", SilenceUsage: true, SilenceErrors: true}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.SetArgs(args)
-	root.SetOut(out)
+	root.SetOut(a.out)
 	root.SetErr(stderr)
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "emit JSON instead of YAML")
 	add := func(use, short string, n, m int, run func([]string) error) *cobra.Command {
@@ -49,11 +67,11 @@ func Run(args []string, out, stderr io.Writer) int {
 	view := func(use, short string) *cobra.Command {
 		kind := strings.Fields(use)[0]
 		return add(use, short, 1, 2, func(args []string) error {
-			f, err := inspect.Open(args[0])
+			f, err := a.open(args[0])
 			if err != nil {
 				return err
 			}
-			defer f.Close()
+			defer a.release(f)
 			p := "/"
 			if len(args) > 1 {
 				p = args[1]
@@ -76,6 +94,7 @@ func Run(args []string, out, stderr io.Writer) int {
 	t.Flags().BoolVar(&a.storage, "storage", false, "show layouts, chunks and filters")
 	i := view("info FILE [PATH]", "Inspect file and object metadata")
 	i.Flags().BoolVar(&a.recursive, "recursive", false, "include descendants")
+	add("axes FILE PATH", "Show dataset dimensions, attached coordinates and spacing", 2, 2, a.axes)
 	r := add("read FILE PATH", "Read a dataset or /path/@attribute", 2, 2, a.read)
 	r.Flags().StringVar(&a.slice, "slice", "", "zero-based start:stop:step per axis, separated by commas")
 	r.Flags().StringVar(&a.field, "field", "", "comma-separated compound fields")
@@ -137,11 +156,11 @@ func Run(args []string, out, stderr io.Writer) int {
 	flags.BoolVar(&c.dry, "dry-run", false, "show the resolved plan without writing")
 	flags.BoolVar(&c.tree, "tree", false, "display dry run as a tree")
 	add("verify FILE", "Read all local datasets and attributes, checking stored checksums", 1, 1, func(args []string) error {
-		f, err := inspect.Open(args[0])
+		f, err := a.open(args[0])
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer a.release(f)
 		result, err := f.Verify()
 		if err != nil {
 			return a.verdict(err)
@@ -149,11 +168,11 @@ func Run(args []string, out, stderr io.Writer) int {
 		return a.emit(result)
 	})
 	add("stats FILE PATH", "Compute numeric statistics in bounded selections", 2, 2, func(args []string) error {
-		f, err := inspect.Open(args[0])
+		f, err := a.open(args[0])
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer a.release(f)
 		result, err := f.Stats(args[1])
 		if err != nil {
 			return err
@@ -162,11 +181,11 @@ func Run(args []string, out, stderr io.Writer) int {
 	})
 	var comparison inspect.DiffOptions
 	diff := add("diff BEFORE AFTER", "Compare HDF5 files", 2, 2, func(args []string) error {
-		first, err := inspect.Open(args[0])
+		first, err := a.open(args[0])
 		if err != nil {
 			return err
 		}
-		defer first.Close()
+		defer a.release(first)
 		second, err := inspect.Open(args[1])
 		if err != nil {
 			return err
@@ -200,6 +219,14 @@ func Run(args []string, out, stderr io.Writer) int {
 		}
 		return a.emit(data)
 	})
+	return root
+}
+
+func Run(args []string, out, stderr io.Writer) int {
+	a := newApp(out)
+	root := a.commands(stderr)
+	root.AddCommand(a.shellCommand())
+	root.SetArgs(args)
 	err := root.Execute()
 	if err == nil {
 		return 0

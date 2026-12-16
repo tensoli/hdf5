@@ -58,11 +58,11 @@ func (a *app) verdict(err error) error {
 	return mismatch
 }
 func (a *app) extract(name string, opts inspect.ExtractOptions) error {
-	f, err := inspect.Open(name)
+	f, err := a.open(name)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer a.release(f)
 	doc, err := f.ExtractSchema(opts)
 	if err != nil {
 		return err
@@ -80,6 +80,9 @@ func (a *app) validate(args []string) error {
 	s, err := loadSchema(args[1])
 	if err != nil {
 		return err
+	}
+	if a.current != nil {
+		return a.verdict(s.Validate(a.current.Source))
 	}
 	f, err := os.Open(args[0])
 	if err != nil {

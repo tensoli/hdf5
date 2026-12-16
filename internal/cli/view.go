@@ -104,6 +104,7 @@ func (a *app) view(f *inspect.File, kind, root string) error {
 	links := map[string]int{"hard": 0, "soft": 0, "external": 0}
 	attrCount := 0
 	all := object{}
+	scales := make(inspect.ScaleSummaries)
 	parents := map[string]object{}
 	lines := map[string]*line{}
 	var result any
@@ -132,6 +133,13 @@ func (a *app) view(f *inspect.File, kind, root string) error {
 				}
 			}
 			if a.recursive || d == 0 {
+				if o.Dataset != nil {
+					axes, err := scales.Axes(f, p, o.Dataset)
+					if err != nil {
+						return err
+					}
+					m["axes"] = axes
+				}
 				attrs := object{}
 				for k, v := range o.Attributes {
 					x, err := f.PreviewValue(inspect.Join(p, "@"+k), v.Type, v.Space, a.limit)

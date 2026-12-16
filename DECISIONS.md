@@ -1,5 +1,21 @@
 # HDF5 decisions
 
+## 2026-12-16 — Dataset axes (accepted)
+
+Share the [axis summaries](docs/cli.md#dataset-axes) between `axes` and
+dataset `info`. Use explicit HDF5 dimension scales so equal lengths alone
+do not imply an association. Compute ranges and spacing from coordinate
+values in bounded reads, leaving the measurement array untouched.
+
+## 2026-12-16 — Read-only HDF5 shell (accepted)
+
+Reuse the CLI commands against one open snapshot per session, with fresh
+flags per line. Use `ls`, `lw` and `la` for the three listing modes.
+Follow TOM's shell conventions with `ergochat/readline` for editing and
+completion and `mattn/go-shellwords` for quoting, rather than implementing
+terminal editing or invoking an OS shell. Keep history in memory only.
+See the [shell reference](docs/cli.md#interactive-shell).
+
 ## 2026-12-16 — Terminal tables (accepted)
 
 Use a dedicated [`table`](docs/cli.md#terminal-tables) command for human
