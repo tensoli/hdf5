@@ -1,5 +1,15 @@
 # HDF5 decisions
 
+## 2026-12-16 — Sparse fills and non-finite values (accepted)
+
+Keep sparse string fills rather than allocating missing chunks to work
+around older native readers. Verify the limitation with a native-written
+[control](docs/compatibility.md) before testing a writable memory image.
+
+Use distinct [JSON strings](docs/cli.md) for NaN and signed infinities.
+Unlike `null`, these preserve which value occurred without changing finite
+numbers or the binary data.
+
 ## 2026-12-16 — Cross-platform CI and Linux reference checks (accepted)
 
 Test Go on Linux, macOS and Windows. Concentrate native HDF5, NetCDF and
@@ -8,6 +18,9 @@ every OS. Include HDF5 2.0.0 because it rejects nonminimal chunk dimension
 widths accepted by 2.3.0. Require [CI and Compatibility](README.md#continuous-integration)
 before tagging the tested commit. Keep longer fuzz runs, shuffled tests
 and benchmark measurements in a separate nightly workflow.
+Track major action versions rather than development branches. Group
+weekly Dependabot updates for review and pin reference tool versions
+to keep interoperability results comparable.
 
 ## 2026-12-16 — Standalone library and CLI (accepted)
 

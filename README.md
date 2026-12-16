@@ -1,64 +1,121 @@
 # HDF5
 
 A pure Go library and [command-line tool](#command-line) for reading,
-writing and validating HDF5 files without cgo or libhdf5. Inspect files
-and read selected data without a schema, or use a [shared schema](#shared-schemas)
-to create files, append rows and validate the result.
+writing and validating HDF5 files. No cgo, no libhdf5, no external runtime
+dependencies.
 
-## Capabilities
+- Read and write HDF5 files using native Go.
+- Inspect metadata and read selected data without loading entire datasets.
+- Record growing datasets with coordinated appends and readable snapshots.
+- Define, create and validate files using **[HDF5 Schema](#hdf5-schema)**.
+- Explore files interactively from the terminal.
 
-The `hdf5` package
-provides [internal metadata inspection](internal/format/metadata.go) over
-`io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
-descriptors, layouts and filter pipelines without decoding measurement
-arrays. Compact and dense links and attributes are readable, including
-[indirect heaps and multilevel name indexes](docs/compatibility.md#metadata-reader).
-The [internal dataset reader](internal/format/read.go) supports
-full and strided reads, typed numbers, strings, variable-length sequences,
-compound field projection and bounded previews. The [schema engine](docs/schema.md)
-uses these readers for validation. The [internal writer](internal/format/write.go)
-creates files from explicit object trees or [schema settings](docs/schema.md#creation).
-It switches links and attributes independently to dense storage on the
-ninth entry or when an entry exceeds the compact message size limit.
-`Object.LinkOrder` and `Object.AttributeOrder` list local names in creation
-order, or `nil` when untracked. Set the corresponding [input maps](docs/schema.md#creation-order)
-to preserve order when writing. Use keyed `Object`, `Datatype` and `Inputs` literals.
-`Object.Datatype` identifies a [named datatype](docs/schema.md#committed-datatypes).
-`Datatype.Committed` gives its absolute path on the definition and on
-datasets and attributes that share it. Inline types have an empty path.
-For [opaque values](docs/schema.md#opaque-values), `Datatype.Size` is the byte
-width, `Datatype.Tag` holds the tag and `Values.Raw` contains packed bytes.
-Uninitialized arrays use [sparse storage](docs/schema.md#sparse-storage).
-Explicit empty fills use `storage.fill: ""` for variable strings and
-`storage.fill: []` for variable-length sequences.
-Reads return the HDF5 fill value for unallocated regions, including
-strided selections across stored and missing chunks.
-`storage.chunks` can [tile any axis](docs/schema.md#multidimensional-chunks)
-for creation and recording. [`storage.unlimited`](docs/schema.md#unlimited-dimensions)
-accepts one or more named axes. Appends grow only the leading axis.
-Set `storage.fletcher32: true` to checksum each stored chunk during
-creation and recording. Reads verify the selected chunks automatically.
-The writer uses the minimum common byte width for chunk dimensions
-and element size, as required by HDF5 2.0.0.
-Chunk indexes are selected automatically. The reader follows fixed and
-extensible array pages and V2 chunk B-trees on demand. See [index
-selection and limits](docs/compatibility.md#file-writer).
-Chunked `float64` data supports decimal scale-offset (0–15 places)
-before shuffle and deflate.
-The [recorder](docs/schema.md#recording) checks coordinated append batches and
-publishes readable snapshots on flush. See [reader limits](docs/compatibility.md#dataset-reader).
+## HDF5 Schema
 
-See the [compatibility matrix](docs/compatibility.md),
-[performance measurements](docs/performance.md) and [decision log](DECISIONS.md).
+HDF5 provides a flexible way to store scientific data, but it does not
+prescribe how applications should organize their files. Two valid HDF5
+files can have entirely incompatible structures.
 
-Reading and creating [NetCDF-4-compatible HDF5 files](docs/compatibility.md#netcdf-4)
-is an additional target, currently **partial**. Applications supply the
-conventions. The [reference tests](testdata/README.md#netcdf-4) exercise
-the ordinary HDF5 reader; there is no NetCDF runtime dependency.
+This library extends **JSON Schema Draft 2020-12** with a declarative
+vocabulary for HDF5 datatypes, dataspaces, attributes and named dimensions.
+Independent applications can share a single YAML or JSON schema as:
+
+- **Documentation** — describe the structure and meaning of a file.
+- **Creation template** — initialize groups, datasets, attributes and storage settings.
+- **Recording contract** — enforce relationships between growing datasets.
+- **Validation contract** — check existing files against expected structures and constraints.
+
+### Example
+
+Consider a measurement with timestamps and three signal channels. Every
+timestamp must correspond to exactly one row of measurements. Save this
+definition as `schema.yaml`:
+
+```yaml
+kind: group
+dimensions:
+  N: {minimum: 0}
+
+required: [time, signal]
+
+properties:
+  time:
+    dtype: float64
+    shape: [N]
+    storage:
+      chunks: [256]
+      unlimited: [N]
+
+  signal:
+    dtype: float32
+    shape: [N, 3]
+    storage:
+      chunks: [256, 3]
+      unlimited: [N]
+      deflate: 4
+```
+
+The shared dimension `N` ties the length of `/time` to the row count of
+`/signal`. You don't need to know the final length in advance. During
+recording, the library rejects a batch that would leave the counts unequal.
+
+Create an empty file and validate it against the same schema:
+
+```sh
+hdf5 create schema.yaml run.h5 --dim N=0
+hdf5 validate run.h5 schema.yaml
+```
+
+To start from an existing file, extract its observed structure:
+
+```sh
+hdf5 schema run.h5 > observed.yaml
+```
+
+Extraction does not assume that equal lengths imply a shared dimension.
+You can also compile the same schema directly through the [Go API](#go-api).
+
+### Logical structure and physical storage
+
+HDF5 Schema separates what a file **must contain** from how its data
+**should be stored**. The example requires a three-column `float32` matrix
+aligned with the timestamp vector. Chunk sizes and compression guide file
+creation, but a file with a different storage layout can still pass validation.
+
+### Schema capabilities
+
+| Feature | Description |
+|---|---|
+| Groups and datasets | Required, optional and dynamically named objects |
+| Datatypes | Numeric, string, compound, enum, array, opaque and variable-length types |
+| Attributes | Metadata types, shapes and scalar constraints |
+| Named dimensions | Shared extents and relationships between datasets |
+| Dimension scales | Coordinate associations and axis labels |
+| Constraints | Constants, enumerations, ranges, patterns and conditional rules |
+| Storage | Chunking, compression, checksums, fill values and unlimited dimensions |
+| Validation | Object-path diagnostics and metadata-based array validation |
+
+Schemas are optional. Inspection and reading work without them.
+See the [schema reference](docs/schema.md) and
+[machine-readable meta-schema](docs/schema.json).
+
+## Installation
+
+Use Go 1.27 or later. Add the library to your application module:
+
+```sh
+go get github.com/tensoli/hdf5
+```
+
+Install the command-line tool:
+
+```sh
+go install github.com/tensoli/hdf5/cmd/hdf5@latest
+```
 
 ## Command line
 
-Build with `go build ./cmd/hdf5` or install with `go install ./cmd/hdf5`.
+From a checkout, build with `go build ./cmd/hdf5` or install with `go install ./cmd/hdf5`.
 See the [CLI reference](docs/cli.md).
 The executable needs no external HDF5 tools. Cobra, YAML, readline and
 shellwords are CLI-only.
@@ -94,12 +151,6 @@ charts and matrices as heatmaps. It recognizes PDA wavelengths and packed
 continuum scans, preserves peaks by default and uses color automatically.
 
 ## Go API
-
-Use Go 1.27 or later. From your application module, run:
-
-```sh
-go get github.com/tensoli/hdf5
-```
 
 Import `"github.com/tensoli/hdf5"` and use the `hdf5` package:
 
@@ -153,6 +204,65 @@ stream committed data directly from open files.
 `Create` also supports hard, soft and external links through
 [`Inputs.Links`](docs/schema.md#creation), including hard links to ancestors.
 
+## Supported HDF5 features
+
+**Metadata and values.** The [metadata reader](internal/format/metadata.go)
+inspects the object graph, attributes, datatypes, dataspaces, layouts and
+filter pipelines without decoding dataset payloads. It handles compact and
+dense links and attributes, including [indirect heaps and multilevel name
+indexes](docs/compatibility.md#metadata-reader). The [dataset reader](internal/format/read.go)
+supports full and strided reads, typed numbers, strings, variable-length
+sequences, compound field projection and bounded previews.
+
+**Creation and ordering.** The [writer](internal/format/write.go) switches
+links and attributes independently to dense storage on the ninth entry
+or when an entry exceeds the compact message size limit. `Object.LinkOrder`
+and `Object.AttributeOrder` list local names in creation order, or `nil`
+when untracked. Set the corresponding [input maps](docs/schema.md#creation-order)
+to preserve order when writing.
+
+**Datatypes.** `Object.Datatype` identifies a [named datatype](docs/schema.md#committed-datatypes).
+`Datatype.Committed` gives its absolute path on the definition and on
+datasets and attributes that share it. Inline types have an empty path.
+For [opaque values](docs/schema.md#opaque-values), `Datatype.Size` is the
+byte width, `Datatype.Tag` holds the tag and `Values.Raw` contains packed bytes.
+
+**Sparse storage.** Uninitialized arrays use [sparse storage](docs/schema.md#sparse-storage).
+Explicit empty fills use `storage.fill: ""` for variable strings and
+`storage.fill: []` for variable-length sequences. Reads return the fill
+value for unallocated regions, including strided selections across chunks.
+
+**Chunks and recording.** `storage.chunks` can [tile any axis](docs/schema.md#multidimensional-chunks).
+[`storage.unlimited`](docs/schema.md#unlimited-dimensions) accepts one or
+more named axes. Appends grow only the leading axis. The [recorder](docs/schema.md#recording)
+checks coordinated batches and publishes readable snapshots on flush.
+The writer selects [chunk indexes](docs/compatibility.md#file-writer)
+automatically and uses the minimum common byte width for chunk dimensions
+and element size, as required by HDF5 2.0.0.
+
+**Filters.** Chunked `float64` data supports decimal scale-offset (0–15
+places) before shuffle and deflate. Set `storage.fletcher32: true` to
+checksum each stored chunk. Reads verify selected chunks automatically.
+
+## Compatibility and limitations
+
+The library writes modern HDF5 structures and reads a documented
+[subset of HDF5](docs/compatibility.md#support-matrix). Broad legacy
+support and arbitrary file restructuring are outside the supported profile.
+`h5repack --latest` alone retained most v1 chunk indexes in the fixture
+corpus. See the [conversion results](docs/compatibility.md#conversion-experiment)
+before repacking.
+
+[NetCDF-4 compatibility](docs/compatibility.md#netcdf-4) is **partial**.
+Applications supply the conventions. The [reference tests](testdata/README.md#netcdf-4)
+exercise the ordinary HDF5 reader; there is no NetCDF runtime dependency.
+
+## Performance
+
+Selected reads follow fixed and extensible array pages and V2 chunk B-trees
+on demand. See [reader limits](docs/compatibility.md#dataset-reader) and
+[benchmarks](docs/performance.md) for timings and memory usage.
+
 ## Development
 
 Run commands from the module root. `tests/` exercises the public API;
@@ -202,36 +312,7 @@ Pushes to branches and `v*` tags, and pull requests, run two workflows:
 [Nightly](.github/workflows/nightly.yml) runs at 03:23 UTC or on manual
 dispatch. It fuzzes each target for five minutes, repeats the suite in
 shuffled order and publishes benchmark results without timing thresholds.
-
-## Shared schemas
-
-The library extends JSON Schema Draft 2020-12 with an HDF5 vocabulary.
-Use the [schema reference](docs/schema.md) and [machine-readable meta-schema](docs/schema.json)
-to author definitions. `Compile` checks the parsed mapping before use.
-A writer supplies runtime dimensions and values. A reader can validate
-the resulting file against the same definition without duplicating the
-format rules in application code.
-
-Schemas should describe groups, datasets, attributes, concrete datatypes,
-required and optional objects, units and constraints. Named dimensions
-express relationships: for example, a time vector and an intensity matrix
-can share a growing scan count while the matrix has a fixed channel count.
-Creation settings supply defaults, initial sizes, chunking and compression.
-A constraint that accepts several datatypes can validate existing files
-but needs a concrete type before creation.
-
-## Format and compatibility
-
-The library writes modern HDF5 structures and reads a documented
-[subset of HDF5](docs/compatibility.md#support-matrix). External HDF5
-utilities are used for independent verification only.
-
-Earlier producers used some older structures. `h5repack --latest` alone
-retained most v1 chunk indexes in the fixture corpus. See the
-[conversion results](docs/compatibility.md#conversion-experiment) before repacking.
-Broad legacy support and arbitrary file restructuring remain outside the
-initial scope. The CLI extracts observed schemas; it does not infer intent
-from coincidentally equal extents.
+[Dependabot](.github/dependabot.yml) groups GitHub Actions updates weekly.
 
 ## Release criteria
 
@@ -248,7 +329,8 @@ both workflows again on the version tag.
 4. Compare representative benchmarks and allocation counts with previous
    measurements and investigate regressions.
 
-See [AGENTS.md](AGENTS.md) for verification and documentation requirements.
+See [AGENTS.md](AGENTS.md) for verification and documentation requirements
+and [DECISIONS.md](DECISIONS.md) for design decisions.
 
 ## Origins
 
