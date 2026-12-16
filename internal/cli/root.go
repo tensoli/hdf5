@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -238,11 +239,40 @@ func Run(args []string, out, stderr io.Writer) int {
 	return 2
 }
 
+// JSON has no non-finite number literals. Normalize only the CLI's
+// decoded output tree, leaving finite numbers at their original widths.
+func jsonValue(v any) any {
+	switch x := v.(type) {
+	case float32:
+		if math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) {
+			return jsonValue(float64(x))
+		}
+	case float64:
+		switch {
+		case math.IsNaN(x):
+			return "NaN"
+		case math.IsInf(x, 1):
+			return "Infinity"
+		case math.IsInf(x, -1):
+			return "-Infinity"
+		}
+	case []any:
+		for i := range x {
+			x[i] = jsonValue(x[i])
+		}
+	case object:
+		for k := range x {
+			x[k] = jsonValue(x[k])
+		}
+	}
+	return v
+}
+
 func (a *app) emit(v any) error {
 	if a.json || a.format == "json" {
 		e := json.NewEncoder(a.out)
 		e.SetIndent("", "  ")
-		return e.Encode(v)
+		return e.Encode(jsonValue(v))
 	}
 	var node yaml.Node
 	if err := node.Encode(v); err != nil {

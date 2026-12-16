@@ -129,11 +129,13 @@ func (r Request) expand(doc mapping) (mapping, map[string]mapping, error) {
 						if err != nil {
 							return nil, err
 						}
-						if ok {
+						// Boolean schemas constrain validation but supply no
+						// creation definition, regardless of iteration order.
+						if candidate := mappingOf(rule); ok && candidate != nil {
 							if spec != nil {
 								return nil, fmt.Errorf("%s: ambiguous creation patterns", child)
 							}
-							spec = mappingOf(rule)
+							spec = candidate
 						}
 					}
 				}
@@ -378,6 +380,11 @@ func projectable(n *format.Node) bool {
 }
 
 func checkSources(p string, n *format.Node, sizes map[string]uint64) error {
+	if len(n.Chunks) != 0 {
+		if err := format.CheckChunks(n); err != nil {
+			return fmt.Errorf("%s: invalid chunk layout: %w", p, err)
+		}
+	}
 	if r := n.Rows; r != nil {
 		w, err := format.ByteSize(n.Data.Type.Size, n.Data.Shape[1:], 64<<20)
 		if err != nil {

@@ -175,7 +175,7 @@ func (a *app) view(f *inspect.File, kind, root string) error {
 					if err != nil {
 						return err
 					}
-					b, err := json.Marshal(x)
+					b, err := json.Marshal(jsonValue(x))
 					if err != nil {
 						return err
 					}

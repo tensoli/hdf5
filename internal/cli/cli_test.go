@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +74,52 @@ func TestAnalysis(t *testing.T) {
 	if got := run(t, 1, "diff", f, other, "--values"); !strings.Contains(got, "/pda/scan") {
 		t.Fatal(got)
 	}
+}
+
+func TestNonfiniteValues(t *testing.T) {
+	f := "../../testdata/tis-sir.hd5"
+	run(t, 0, "diff", f, f, "--values")
+	for _, flag := range []string{"--json", "--format=json"} {
+		got := run(t, 0, "read", f, "/ms/function/1/channels/definition", flag)
+		var rows []object
+		if err := json.Unmarshal([]byte(got), &rows); err != nil || len(rows) != 3 ||
+			rows[0]["product_mz"] != "NaN" || rows[0]["first_mz"] != 213.1022 {
+			t.Fatal(got, err)
+		}
+	}
+	v := []any{float32(math.Inf(-1)), math.Inf(1), float32(math.NaN()), uint64(math.MaxUint64)}
+	if b, err := json.Marshal(jsonValue(v)); err != nil || string(b) != `["-Infinity","Infinity","NaN",18446744073709551615]` {
+		t.Fatal(string(b), err)
+	}
+}
+
+func TestCreationPreflight(t *testing.T) {
+	dir := t.TempDir()
+	doc, dest := filepath.Join(dir, "schema.yaml"), filepath.Join(dir, "file.h5")
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(doc, []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`kind: group
+required: [x]
+patternProperties:
+  '^x': true
+  'x$': {dtype: uint8, shape: [1]}
+`)
+	run(t, 0, "create", doc, dest, "--set", "/x=[42]")
+	run(t, 0, "validate", dest, doc)
+	write(`kind: group
+required: [x]
+properties:
+  x: {dtype: float64, shape: [2], storage: {chunks: [10]}}
+`)
+	if got := run(t, 0, "check", doc, "--creation"); !strings.Contains(got, "ready: false") || !strings.Contains(got, "/x:") {
+		t.Fatal(got)
+	}
+	run(t, 2, "create", doc, dest, "--dry-run")
+	run(t, 2, "create", doc, dest, "--dry-run", "--set", "/x=[1,2]")
 }
 
 func TestCreate(t *testing.T) {

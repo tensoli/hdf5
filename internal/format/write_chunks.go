@@ -261,20 +261,18 @@ func (w *writer) storeChunk(node *Node, index *chunkIndex, p []byte) error {
 	return nil
 }
 
-// packDecimal mirrors HDF5's decimal scaling. Values within one quantum
-// of zero use the reserved fill code. Deltas are packed most significant
-// bit first; a 64-bit width signals an unmodified payload.
-func packDecimal(p []byte, precision int) ([]byte, error) {
+// Check the entire input before accepting a batch, even if a partial
+// band won't be packed until the next flush.
+func decimalRange(p []byte, precision int) (float64, float64, error) {
 	if precision < 0 || precision > 15 || len(p)%8 != 0 {
-		return nil, ErrInvalid
+		return 0, 0, ErrInvalid
 	}
-	scale := math.Pow10(precision)
 	quantum := math.Pow10(-precision)
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for i := 0; i < len(p); i += 8 {
 		x := math.Float64frombits(binary.LittleEndian.Uint64(p[i:]))
 		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return nil, fmt.Errorf("nonfinite scale-offset value: %w", ErrInvalid)
+			return 0, 0, fmt.Errorf("nonfinite scale-offset value: %w", ErrInvalid)
 		}
 		if math.Abs(x) < quantum {
 			continue
@@ -285,6 +283,18 @@ func packDecimal(p []byte, precision int) ([]byte, error) {
 	if math.IsInf(lo, 1) {
 		lo, hi = 0, 0
 	}
+	return lo, hi, nil
+}
+
+// packDecimal mirrors HDF5's decimal scaling. Values within one quantum
+// of zero use the reserved fill code. Deltas are packed most significant
+// bit first; a 64-bit width signals an unmodified payload.
+func packDecimal(p []byte, precision int) ([]byte, error) {
+	lo, hi, err := decimalRange(p, precision)
+	if err != nil {
+		return nil, err
+	}
+	scale, quantum := math.Pow10(precision), math.Pow10(-precision)
 	base := lo * scale
 	span := math.Round(hi*scale - base)
 	head := make([]byte, 21, 21+len(p)+1)

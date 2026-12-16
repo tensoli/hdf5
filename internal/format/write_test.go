@@ -58,6 +58,50 @@ func TestChunkDimensionEncoding(t *testing.T) {
 	}
 }
 
+func TestDecimalBatchRetry(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "decimal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	digits := 7
+	dt := Datatype{Class: "float", Size: 8}
+	root := &Node{Children: map[string]*Node{}}
+	for _, name := range []string{"a", "b"} {
+		root.Children[name] = &Node{Data: &Values{Type: dt, Shape: []uint64{0}}, Chunks: []uint64{2}, Unlimited: 1, ScaleOffset: &digits}
+	}
+	rec, err := Begin(f, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := func(values ...float64) *Values {
+		v := &Values{Type: dt, Shape: []uint64{uint64(len(values))}}
+		for _, x := range values {
+			v.Raw = binary.LittleEndian.AppendUint64(v.Raw, math.Float64bits(x))
+		}
+		return v
+	}
+	before := rec.w.end
+	for _, invalid := range []*Values{rows(math.NaN()), rows(1, math.Inf(1)), rows(1, 2, math.Inf(-1))} {
+		err := rec.Append(map[string]*Values{"/a": rows(1, 2), "/b": invalid})
+		if !errors.Is(err, ErrInvalid) || rec.w.end != before {
+			t.Fatal("invalid batch changed the recording", err)
+		}
+	}
+	if err := rec.Append(map[string]*Values{"/a": rows(3), "/b": rows(4)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]float64{"/a": 3, "/b": 4} {
+		v, err := inspectFile(t, f.Name()).Read(sourceFile(t, f.Name()), path, nil, 1<<20)
+		if err != nil || !bytes.Equal(v.Raw, rows(want).Raw) {
+			t.Fatal(path, v, err)
+		}
+	}
+}
+
 func TestRecordingFailures(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "record")
 	if err != nil {

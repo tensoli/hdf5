@@ -152,7 +152,7 @@ func (s *shell) list(f *inspect.File, mode, p string) error {
 				var value strings.Builder
 				encoder := json.NewEncoder(&value)
 				encoder.SetEscapeHTML(false)
-				if err := encoder.Encode(x); err != nil {
+				if err := encoder.Encode(jsonValue(x)); err != nil {
 					return err
 				}
 				label := "@" + k

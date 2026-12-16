@@ -13,6 +13,12 @@ type tileGrid struct {
 	tilesPerBand, maxRows          uint64
 }
 
+// CheckChunks checks creation feasibility without reading row sources.
+func CheckChunks(node *Node) error {
+	_, err := gridFor(node, false)
+	return err
+}
+
 func gridFor(node *Node, recording bool) (tileGrid, error) {
 	var g tileGrid
 	v, c := node.Data, node.Chunks

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -208,9 +209,34 @@ func (f *File) inventory(opts DiffOptions) (map[string]Map, error) {
 	return result, err
 }
 
+// Corresponding NaNs compare equal, including in attributes and records.
+func equalDecoded(a, b any) bool {
+	switch x := a.(type) {
+	case float32:
+		y, ok := b.(float32)
+		return ok && (x == y || math.IsNaN(float64(x)) && math.IsNaN(float64(y)))
+	case float64:
+		y, ok := b.(float64)
+		return ok && (x == y || math.IsNaN(x) && math.IsNaN(y))
+	case []any:
+		y, ok := b.([]any)
+		return ok && slices.EqualFunc(x, y, equalDecoded)
+	case Map:
+		y, ok := b.(Map)
+		return ok && maps.EqualFunc(x, y, equalDecoded)
+	default:
+		return reflect.DeepEqual(a, b)
+	}
+}
+
 func equalValues(a, b *format.Values) (bool, error) {
 	if reflect.DeepEqual(a.Type, b.Type) && !format.HasHeap(a.Type) && !format.HasReferences(a.Type) && a.Type.Class != "compound" {
-		return bytes.Equal(a.Raw, b.Raw), nil
+		if bytes.Equal(a.Raw, b.Raw) {
+			return true, nil
+		}
+		if a.Type.Class != "array" && !(a.Type.Class == "float" && a.Type.Size >= 4) {
+			return false, nil
+		}
 	}
 	x, err := Flat(a, nil)
 	if err != nil {
@@ -220,7 +246,7 @@ func equalValues(a, b *format.Values) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return reflect.DeepEqual(x, y), nil
+	return slices.EqualFunc(x, y, equalDecoded), nil
 }
 
 func (f *File) Diff(other *File, opts DiffOptions) (Map, bool, error) {
@@ -251,7 +277,7 @@ func (f *File) Diff(other *File, opts DiffOptions) (Map, bool, error) {
 		delta := Map{}
 		for k, x := range a {
 			y, ok := b[k]
-			if !ok || !reflect.DeepEqual(x, y) {
+			if !ok || !equalDecoded(x, y) {
 				delta[k] = Map{"before": x, "after": y}
 			}
 		}

@@ -422,7 +422,9 @@ file. The initial state must pass validation. `Append` takes a batch of
 absolute dataset paths and typed row arrays. The leading axis grows;
 the other axes and physical type must match. Streams sharing a dimension
 must still agree after the batch. Independent streams may grow at different
-rates. A rejected preflight can be corrected and retried.
+rates. `Append` rejects non-finite values on scale-offset streams before
+any stream in the batch changes, even for partial chunks. A rejected
+preflight can be corrected and retried.
 
 `Flush` makes accepted rows visible to readers that reopen the file.
 `Finish` flushes and revalidates the file, leaving it open. Serialize reads

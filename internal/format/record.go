@@ -226,6 +226,11 @@ func (rec *Recording) Append(batch map[string]*Values) error {
 		if err := CheckValues(v, 64<<20); err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
+		if node.ScaleOffset != nil {
+			if _, _, err := decimalRange(v.Raw, *node.ScaleOffset); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+		}
 	}
 	for _, path := range paths {
 		node := rec.paths[path]

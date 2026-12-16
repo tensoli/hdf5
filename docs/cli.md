@@ -4,6 +4,10 @@ Run `hdf5 help COMMAND` for flags. Use absolute paths. `--json` switches
 structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 2 usage or operational failure.
 
+JSON output represents non-finite floating-point values as `"NaN"`,
+`"Infinity"` and `"-Infinity"`, including inside arrays and records.
+Finite values stay numeric.
+
 - `dump FILE [PATH] [--depth N] [--limit 10] [--attributes-only]`:
   inline small numeric/string arrays. Attributes use `_` in YAML and `@`
   in JSON. Leading occurrences of the prefix in native names double.
@@ -33,6 +37,7 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
 - `diff BEFORE AFTER [--storage] [--values] [--ignore-dimensions]`:
   compare object paths, links, types, shapes and attributes. Storage and
   dataset contents are opt-in. Value comparison requires dimensions.
+  Corresponding NaNs compare equal, including in records and attributes.
 
 ## Dataset axes
 
@@ -254,7 +259,9 @@ files:
 ```
 
 Each path must match a concrete property or a single creation pattern in
-your schema. Include mandatory attributes unless supplied by `const` or
+your schema. Boolean pattern rules constrain validation without supplying
+a creation definition. Dry runs check the resolved chunk dimensions
+against the dataset extents. Include mandatory attributes unless supplied by `const` or
 `default`. Scalar and rectangular YAML values infer dimensions within
 the declaring scope. Wildcards are independent. `--dim N=3` supplies a
 global fallback; scoped entries override it. Repeat `--group /events`,
