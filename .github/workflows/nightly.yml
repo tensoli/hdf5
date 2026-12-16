@@ -1,0 +1,52 @@
+name: Nightly
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [FuzzFields, FuzzInspect, FuzzScaleOffset]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/format -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime 5m
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ${{ matrix.target }}-failures
+          path: internal/format/testdata/fuzz/${{ matrix.target }}
+
+  stability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/reference
+        with:
+          version: '2.3.0'
+      - name: Repeat in five different orders
+        run: |
+          for i in {1..5}; do
+            go test -shuffle=on -count=1 ./...
+          done
+      - name: Measure time and allocations
+        shell: bash
+        run: go test ./internal/format ./tests -run '^$' -bench . -benchmem | tee benchmarks.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: benchmarks.txt

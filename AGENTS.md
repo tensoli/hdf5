@@ -46,6 +46,11 @@ Keep the library, CLI and test suite independent of downstream applications.
 
 ## Verification
 
+- Keep [CI and Compatibility](README.md#continuous-integration) passing
+  before tagging a release. Keep native tools and h5wasm confined to
+  verification. Report skips explicitly; the Linux reference jobs require
+  all tests to run.
+
 - Put public API tests and benchmarks in `tests/`. Keep runnable package
   examples beside `hdf5.go` so Go documentation associates them with the API.
 

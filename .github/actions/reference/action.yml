@@ -1,0 +1,33 @@
+name: Reference tools
+description: Build native HDF5 and NetCDF utilities for independent checks
+inputs:
+  version:
+    description: HDF5 version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: tools
+      with:
+        path: ~/reference
+        key: reference-ubuntu24-${{ runner.arch }}-${{ inputs.version }}-${{ hashFiles('.github/actions/reference/**') }}
+    - if: steps.tools.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      env:
+        VERSION: ${{ inputs.version }}
+      run: bash "$GITHUB_ACTION_PATH/build.sh"
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        echo "$HOME/reference/bin" >> "$GITHUB_PATH"
+        echo "LD_LIBRARY_PATH=$HOME/reference/lib" >> "$GITHUB_ENV"
+        echo "PKG_CONFIG_PATH=$HOME/reference/lib/pkgconfig" >> "$GITHUB_ENV"
+        export LD_LIBRARY_PATH="$HOME/reference/lib"
+        for tool in h5dump h5diff h5repack h5cc ncgen ncdump; do
+          test -x "$HOME/reference/bin/$tool"
+        done
+        "$HOME/reference/bin/h5dump" -V | tee /dev/stderr | grep -F "$VERSION"
+        "$HOME/reference/bin/nc-config" --version

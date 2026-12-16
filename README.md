@@ -188,6 +188,22 @@ corpus](docs/compatibility.md#netcdf-4) also checks both models with `ncgen`,
 `ncdump` and HDF5 tools, including complete logical comparisons after
 rewriting all ten files.
 
+## Continuous integration
+
+Pushes to branches and `v*` tags, and pull requests, run two workflows:
+
+- [CI](.github/workflows/ci.yml) builds and tests on Linux, macOS and
+  Windows. Linux also checks formatting, dependencies, vet and races.
+- [Compatibility](.github/workflows/compatibility.yml) runs the complete
+  suite on Linux with HDF5 1.14.6, 2.0.0 and 2.3.0 and NetCDF-C 4.10.1.
+  Skipped tests fail these jobs. The 2.3.0 job publishes Go coverage.
+  A separate Node.js job opens the original datasets with h5wasm and
+  compares every value of a Go-written chunked matrix.
+
+[Nightly](.github/workflows/nightly.yml) runs at 03:23 UTC or on manual
+dispatch. It fuzzes each target for five minutes, repeats the suite in
+shuffled order and publishes benchmark results without timing thresholds.
+
 ## Shared schemas
 
 The library extends JSON Schema Draft 2020-12 with an HDF5 vocabulary.
@@ -219,6 +235,9 @@ initial scope. The CLI extracts observed schemas; it does not infer intent
 from coincidentally equal extents.
 
 ## Release criteria
+
+Tag the exact commit that passed CI and Compatibility on `main`. Verify
+both workflows again on the version tag.
 
 1. Run the Go tests and vet. Check the public API and CLI against the
    documented behavior, including malformed inputs and bounded reads.

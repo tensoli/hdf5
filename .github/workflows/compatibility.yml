@@ -1,0 +1,60 @@
+name: Compatibility
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        hdf5: ['1.14.6', '2.0.0', '2.3.0']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/reference
+        with:
+          version: ${{ matrix.hdf5 }}
+      - name: Run all tests with reference tools
+        shell: bash
+        run: |
+          go test -count=1 -v -coverpkg=./... -coverprofile=coverage.out ./... | tee "$RUNNER_TEMP/tests.log"
+          if grep -E '^[[:space:]]*--- SKIP:' "$RUNNER_TEMP/tests.log"; then
+            echo '::error::Reference tests must not skip'
+            exit 1
+          fi
+          go tool cover -func=coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: matrix.hdf5 == '2.3.0'
+        with:
+          name: coverage
+          path: coverage.out
+          if-no-files-found: error
+
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Read fixtures and Go output with h5wasm
+        run: |
+          go build -o "$RUNNER_TEMP/hdf5" ./cmd/hdf5
+          npm install --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund h5wasm@0.11.1
+          cp .github/ci/wasm.mjs "$RUNNER_TEMP/"
+          node "$RUNNER_TEMP/wasm.mjs"

@@ -1,5 +1,14 @@
 # HDF5 decisions
 
+## 2026-12-16 — Cross-platform CI and Linux reference checks (accepted)
+
+Test Go on Linux, macOS and Windows. Concentrate native HDF5, NetCDF and
+WebAssembly verification on Linux to avoid rebuilding the tool matrix on
+every OS. Include HDF5 2.0.0 because it rejects nonminimal chunk dimension
+widths accepted by 2.3.0. Require [CI and Compatibility](README.md#continuous-integration)
+before tagging the tested commit. Keep longer fuzz runs, shuffled tests
+and benchmark measurements in a separate nightly workflow.
+
 ## 2026-12-16 — Standalone library and CLI (accepted)
 
 Use [library release criteria](README.md#release-criteria) instead of
