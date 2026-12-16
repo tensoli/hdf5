@@ -21,7 +21,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./internal/format -run '^$' -fuzz '^${{ matrix.target }}$' -fuzztime 5m
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ${{ matrix.target }}-failures
@@ -46,7 +46,7 @@ jobs:
       - name: Measure time and allocations
         shell: bash
         run: go test ./internal/format ./tests -run '^$' -bench . -benchmem | tee benchmarks.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmarks
           path: benchmarks.txt
