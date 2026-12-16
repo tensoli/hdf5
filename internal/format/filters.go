@@ -101,7 +101,7 @@ func fletcher32(p []byte) uint32 {
 	return b<<16 | a
 }
 
-// TUP uses H5Z_SO_FLOAT_DSCALE on little-endian doubles. The 21-byte
+// Decode H5Z_SO_FLOAT_DSCALE on little-endian doubles. The 21-byte
 // prefix stores the bit width and the chunk minimum. Packed deltas are
 // MSB-first; all ones denotes the fill value when one is defined.
 func decimalFloats(p []byte, params []uint32, dt Datatype, want int) ([]byte, error) {

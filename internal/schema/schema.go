@@ -1,4 +1,4 @@
-// Package schema implements TOM's HDF5 vocabulary for JSON Schema 2020-12.
+// Package schema implements the HDF5 vocabulary for JSON Schema Draft 2020-12.
 package schema
 
 import (

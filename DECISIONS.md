@@ -1,5 +1,13 @@
 # HDF5 decisions
 
+## 2026-12-16 — Standalone library and CLI (accepted)
+
+Use [library release criteria](README.md#release-criteria) instead of
+requiring builds of three downstream applications. This makes verification
+reproducible from a checkout and defines compatibility by HDF5 features.
+Keep the original files as independent test inputs and credit TOM for the
+schema concept. Downstream projects own their integration checks.
+
 ## 2026-12-16 — Dataset axes (accepted)
 
 Share the [axis summaries](docs/cli.md#dataset-axes) between `axes` and
@@ -171,7 +179,9 @@ TIS can discover streams late and finalize metadata without predeclaring
 all possible streams or rewriting the recording at close. New groups
 remain subject to their own schema and the recording schema.
 
-## 2026-12-15 — Prioritize the three applications (accepted)
+## 2026-12-15 — Prioritize the three applications (superseded)
+
+Superseded by [Standalone library and CLI](#2026-12-16--standalone-library-and-cli-accepted).
 
 Build a pure Go reader, writer and verifier with no runtime libhdf5 or cgo.
 Start with TIS, TUP and TOM instead of comprehensive historical HDF5
@@ -187,7 +197,7 @@ instead of introducing another schema language. Producers and TOM should
 share schema files. Extract the reusable validation logic, keeping TOM's
 type revisions and diagnostics at the application boundary. Validation
 does not uniquely specify file creation; review any additions separately.
-See [requirements](docs/requirements.md#tom).
+See the [original requirements](docs/original-requirements.md#tom).
 
 ## 2026-12-15 — Reuse TOM's validation dependencies (accepted)
 

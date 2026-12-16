@@ -1,7 +1,10 @@
-# Offline integration results
+# Historical offline integration results
+
+These results cover the [original integration requirements](original-requirements.md).
+See the [release criteria](../README.md#release-criteria) for current library checks.
 
 Tested on darwin/arm64 with HDF5 tools 2.3.0 and library `cc8b8f0`.
-All three applications pin the published Go module. The measurements
+All three applications pinned the published Go module. The measurements
 use loopback or generated data. No live instrument or service was involved.
 
 ## Compatibility

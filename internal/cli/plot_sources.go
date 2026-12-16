@@ -71,7 +71,7 @@ func scanColumn[T format.Number](d *plotData, name string, n uint64, s *format.S
 	return format.Numbers[T](v)
 }
 
-// TIS stores each scan as an offset/count into a typed intensity stream.
+// Each packed scan stores an offset and count into a typed intensity stream.
 // Select rows first so an individual scan can be plotted even when the
 // recording changes grid or encoding between scans.
 func (d *plotData) continuum(expr string) error {

@@ -1,8 +1,9 @@
-# First-release requirements
+# Original integration requirements
 
-The following describes existing application behavior and the checks needed
-to replace its HDF5 operations. Source identifiers refer to the revisions
-in the [fixture inventory](../testdata/README.md).
+This historical brief records the initial use cases and integration goals
+at the revisions in the [fixture inventory](../testdata/README.md).
+For current requirements see the [release criteria](../README.md#release-criteria)
+and [compatibility matrix](compatibility.md#support-matrix).
 
 ## NetCDF-4 interoperability
 

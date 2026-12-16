@@ -2,9 +2,8 @@
 
 ## Support matrix
 
-The library reads a subset of HDF5 and writes a modern profile. Original
-TIS and TUP files in the [fixture inventory](../testdata/README.md) need
-no conversion. **Read** includes inspection and selected payload reads.
+The library reads a subset of HDF5 and writes a modern profile.
+**Read** includes inspection and selected payload reads.
 **Create** means `Schema.Create` on an empty file. **Record** includes
 initialization and snapshots; only eligible datasets grow. **Validate**
 describes what the schema can require, not everything the reader checks.
@@ -59,10 +58,10 @@ parameters and cross-platform performance remain unverified.
 
 ## Reference coverage
 
-The profile below is based on the
-[six original files](../testdata/README.md) and their repacked copies using
-HDF5 2.3.0. All originals have superblock v2, 8-byte offsets and lengths,
-object headers v2 and layout messages v3.
+The [six original files](../testdata/README.md) need no conversion.
+All have superblock v2, 8-byte offsets and lengths, object headers v2
+and layout messages v3. Repacked copies exercise newer encodings in a
+separate [conversion experiment](#conversion-experiment) with HDF5 2.3.0.
 
 ## NetCDF-4
 
@@ -140,7 +139,7 @@ Preview skips payload reads for oversized arrays and complex types.
   to 64 verified array blocks within 1 MiB and the source limit, or the
   last V2 search path. Missing storage uses the dataset fill message.
   Undefined or disabled fill is unsupported.
-- Filters: per-chunk masks, deflate, shuffle, Fletcher32 and TUP's
+- Filters: per-chunk masks, deflate, shuffle, Fletcher32 and
   decimal scale-offset encoding for little-endian float64. Other
   scale-offset modes and unknown active filters are rejected.
 - Values: exact-width signed and unsigned integers, float32/64, strings,
@@ -187,19 +186,19 @@ indexes and allocates up to two equal-size rows of direct heap blocks.
 All six originals were read and recreated through explicit Go object trees
 and compared with `h5diff`. PDA data was rewritten losslessly from decoded
 values. Separately, all 16 decimal precisions were compared with `h5repack`
-using `h5diff` and `h5dump`. TUP uses seven decimal places.
+using `h5diff` and `h5dump`.
 
-## Application requirements
+## Fixture coverage by encoding
 
-| Source | Structures needed |
+| Feature | Reference cases |
 | --- | --- |
-| TIS | Compact and dense links, fractal heaps and v2 name indexes, header continuations, contiguous scalars, unfiltered chunks with v1 B-trees, global heaps for variable-length data |
-| TUP | Symbol-table groups with local heaps and v1 group B-trees, contiguous graphs, fixed-size chunked PDA datasets with v1 chunk B-trees |
-| Both | Scalar and simple dataspaces, attributes, little-endian unsigned 8/16/32/64-bit and signed 64-bit integers, float32/64, fixed and variable UTF-8 strings, packed compounds and variable-length bytes across the corpus |
-| TOM | Additional metadata and link cases in the [schema requirements](requirements.md#tom), including null dataspaces and big-endian descriptors |
-| Modern output and converted files | Superblock v3, layout v4/v5 chunk descriptors: extensible array, fixed array and single chunk; retain layout v3 decoding |
+| Metadata | Compact and dense links, fractal heaps, v2 name indexes and header continuations in `tis-*`; symbol-table groups with local heaps and v1 group B-trees in `tup-*` |
+| Original storage | Contiguous scalars and vectors, v1 chunk B-trees for unfiltered streams and filtered matrices, global heaps for variable-length data |
+| Values | Scalar and simple dataspaces, attributes, little-endian unsigned 8/16/32/64-bit and signed 64-bit integers, float32/64, fixed and variable UTF-8 strings, packed compounds and variable-length bytes |
+| Schema validation | [Additional fixtures](schema.md#provenance-and-checks) cover links, cycles and big-endian data |
+| Modern output and converted files | Superblock v3, layout v4/v5 chunk descriptors: extensible array, fixed array and single chunk |
 
-PDA writes apply floating-point decimal scale-offset (filter 6, precision
+The original PDA fixtures use floating-point decimal scale-offset (filter 6, precision
 7), shuffle (2, element size 8), then deflate (1, level 4). Decode in
 reverse order respecting per-chunk filter masks. The original TUP producer
 used `scigolib/hdf5` at `a213454cd865` for graphs and native HDF5 for PDA
@@ -247,8 +246,7 @@ datasets, including both single-chunk and fixed-array cases.
 
 ## Compatibility policy
 
-Read the observed producer structures and write modern files.
-This covers original archives without changing TOM's stored bytes or
-requiring a conversion utility at runtime. Limit legacy work to the
-encodings above. Application tests generate synthetic files with the shared
-library. Independent producer and converted references remain in this module.
+Define support by encoding and operation. Keep original files from
+independent writers as compatibility fixtures, and verify converted copies
+separately. Extend the profile with reference cases that demonstrate the
+new behavior. Reading supported files requires no runtime conversion.

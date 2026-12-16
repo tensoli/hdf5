@@ -1,16 +1,16 @@
 # HDF5 schema reference
 
-`hdf5.Compile` accepts the parsed mapping under TOM's
-`representations.hdf5`. The application selects the bound type revision,
-parses YAML or JSON and supplies the file. Validation is read-only and
-offline. The [SIR example](../internal/schema/testdata/sir.json) is the same
-schema used in TOM's documentation, serialized as JSON.
+An HDF5 schema describes a file's root group, its children and their
+attributes using JSON Schema Draft 2020-12 and HDF5-specific keywords.
+Pass the parsed schema mapping directly to `hdf5.Compile`. The resulting
+schema can validate an existing file or, with concrete types and sizes,
+[create a new one](#creation). Validation is read-only and offline.
 
 ## Checking a definition
 
 Validate the definition itself against [schema.json](schema.json) with a
-Draft 2020-12 validator supporting dynamic references. Supply the unwrapped
-mapping, not the surrounding TOM document. For YAML, resolve aliases and
+Draft 2020-12 validator supporting dynamic references. Supply the schema
+mapping without an application-specific wrapper. For YAML, resolve aliases and
 convert to JSON-compatible values first. Associate the meta-schema in the
 editor rather than setting `$schema` to its filename: the only supported
 `$schema` value in a definition is `https://json-schema.org/draft/2020-12/schema`.
@@ -446,8 +446,11 @@ for a null dataset. Scalars use `[]` and empty vectors use `[0]`.
 
 ## Provenance and checks
 
+The idea of using JSON Schema to describe HDF5 files originated in TOM.
 The vocabulary, dimension binding and datatype constraints are adapted
-from TOM `0c91956d8250b87ef0b713c1669effa9d7a0ce6d`. The fixture files
+from TOM `0c91956d8250b87ef0b713c1669effa9d7a0ce6d`. The
+[SIR example](../internal/schema/testdata/sir.json) comes from its documentation.
+The fixture files
 `preview.h5` and `schema.h5` come from TOM's CLI and store tests respectively,
 repacked to v3 superblocks with HDF5 2.3.0 `h5repack` (`--latest` for
 preview, `--low=3 --high=3` for the nested compound fixture).

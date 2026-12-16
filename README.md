@@ -1,16 +1,12 @@
 # HDF5
 
-A pure Go library for reading, writing and validating HDF5 files without
-cgo or libhdf5. It supports partial reads, streaming writes and shared
-schemas. The first release targets three Tensoli applications:
+A pure Go library and [command-line tool](#command-line) for reading,
+writing and validating HDF5 files without cgo or libhdf5. Inspect files
+and read selected data without a schema, or use a [shared schema](#shared-schemas)
+to create files, append rows and validate the result.
 
-| Application | First-release use |
-| --- | --- |
-| TIS — Tensoli Ion Spectrometry | Initialize measurement files, append scans and read measurements. |
-| TUP — Tensoli UPLC Platform | Initialize instrument files, append samples and read recorded data. |
-| TOM — Tensoli Object Manager | Inspect and preview files from both producers, validate them and read selected data. |
+## Capabilities
 
-**Status:** TIS, TUP and TOM integrations [verified offline](docs/verification.md).
 The `hdf5` package
 provides [internal metadata inspection](internal/format/metadata.go) over
 `io.ReaderAt`. It reads the object graph, attributes, datatype and dataspace
@@ -20,7 +16,7 @@ arrays. Compact and dense links and attributes are readable, including
 The [internal dataset reader](internal/format/read.go) supports
 full and strided reads, typed numbers, strings, variable-length sequences,
 compound field projection and bounded previews. The [schema engine](docs/schema.md)
-uses these readers for TOM-compatible validation. The [internal writer](internal/format/write.go)
+uses these readers for validation. The [internal writer](internal/format/write.go)
 creates files from explicit object trees or [schema settings](docs/schema.md#creation).
 It switches links and attributes independently to dense storage on the
 ninth entry or when an entry exceeds the compact message size limit.
@@ -52,8 +48,8 @@ before shuffle and deflate.
 The [recorder](docs/schema.md#recording) checks coordinated append batches and
 publishes readable snapshots on flush. See [reader limits](docs/compatibility.md#dataset-reader).
 
-See the [compatibility matrix](docs/compatibility.md), [performance measurements](docs/performance.md),
-[application requirements](docs/requirements.md) and [decision log](DECISIONS.md).
+See the [compatibility matrix](docs/compatibility.md),
+[performance measurements](docs/performance.md) and [decision log](DECISIONS.md).
 
 Reading and creating [NetCDF-4-compatible HDF5 files](docs/compatibility.md#netcdf-4)
 is an additional target, currently **partial**. Applications supply the
@@ -94,7 +90,7 @@ and groups of equal-length vectors with original row indices. Use `--field`
 to choose columns, `--slice` to select rows and `--all` to expand the preview.
 
 [`plot`](docs/cli.md#terminal-plots) renders numeric vectors as terminal
-charts and matrices as heatmaps. It recognizes PDA wavelengths and TIS
+charts and matrices as heatmaps. It recognizes PDA wavelengths and packed
 continuum scans, preserves peaks by default and uses color automatically.
 
 ## Go API
@@ -164,7 +160,8 @@ Run commands from the module root. `tests/` exercises the public API;
 the root test file supplies the runnable package example.
 
 Use Go 1.27 or later. The binary reader uses only the standard library.
-Validation uses [TOM's two schema dependencies](DECISIONS.md#2026-12-15--reuse-toms-validation-dependencies-accepted).
+The schema engine uses `jsonschema/v6` and `golang.org/x/text` for
+Draft 2020-12 validation and diagnostics.
 
 ```sh
 go test ./...
@@ -184,7 +181,7 @@ all 127 datasets and their repacked counterparts with `h5dump` binary
 output, concatenating variable-length elements for comparison. `h5diff` checks
 two copies with rewritten superblock versions and checksums and compares
 all six originals with files recreated by the Go writer. The recording tests
-also replay TIS profile raw data and TUP boundary scans across three flushes,
+also replay variable-length records and chunked matrices across three flushes,
 checking each published prefix with `h5dump` and final data with `h5diff`. Use
 `go test -v ./...` to see skipped reference checks. The [NetCDF-4
 corpus](docs/compatibility.md#netcdf-4) also checks both models with `ncgen`,
@@ -193,13 +190,12 @@ rewriting all ten files.
 
 ## Shared schemas
 
-The validator implements TOM's existing JSON Schema Draft 2020-12 vocabulary for HDF5.
+The library extends JSON Schema Draft 2020-12 with an HDF5 vocabulary.
 Use the [schema reference](docs/schema.md) and [machine-readable meta-schema](docs/schema.json)
 to author definitions. `Compile` checks the parsed mapping before use.
-For each file format, the producer and TOM should use the same schema file.
-The producer supplies runtime dimensions and measurements. The library
-initializes the structure and checks writes. TOM checks the resulting file
-against the same definition without duplicating it in application code.
+A writer supplies runtime dimensions and values. A reader can validate
+the resulting file against the same definition without duplicating the
+format rules in application code.
 
 Schemas should describe groups, datasets, attributes, concrete datatypes,
 required and optional objects, units and constraints. Named dimensions
@@ -209,16 +205,11 @@ Creation settings supply defaults, initial sizes, chunking and compression.
 A constraint that accepts several datatypes can validate existing files
 but needs a concrete type before creation.
 
-Basic inspection and typed reads should also work without a schema.
-Metadata inspection and bounded previews should avoid loading entire
-measurement arrays.
-
 ## Format and compatibility
 
-Target modern HDF5 structures in pure Go, without cgo, libhdf5 or external
-utilities at runtime. Choose the initial set of encodings from real TIS and
-TUP files and the needs of all three applications. Support typed reads and
-writes, partial reads, extendible datasets and coordinated appends.
+The library writes modern HDF5 structures and reads a documented
+[subset of HDF5](docs/compatibility.md#support-matrix). External HDF5
+utilities are used for independent verification only.
 
 Earlier producers used some older structures. `h5repack --latest` alone
 retained most v1 chunk indexes in the fixture corpus. See the
@@ -227,17 +218,30 @@ Broad legacy support and arbitrary file restructuring remain outside the
 initial scope. The CLI extracts observed schemas; it does not infer intent
 from coincidentally equal extents.
 
-## First-release acceptance
+## Release criteria
 
-1. Read representative files produced by existing TIS and TUP writers.
-   Compare structure, values and selected slices with independent HDF5 tools.
-2. Exercise both applications with the Go library to initialize, append,
-   close and reopen files. Confirm independent tools can read the results.
-3. Exercise TOM against both producers' files using the shared schemas.
-   Verify previews, selected reads, successful validation and useful errors
-   for invalid files.
+1. Run the Go tests and vet. Check the public API and CLI against the
+   documented behavior, including malformed inputs and bounded reads.
+2. Compare metadata, values and cross-chunk selections with independent
+   readers. Check original and repacked fixtures, both NetCDF-4 models
+   and Go-created files. Account for skipped checks.
+3. Reopen snapshots after multiple appends. Verify that rejected batches
+   leave streams unchanged and that schema errors identify the failing path.
+4. Compare representative benchmarks and allocation counts with previous
+   measurements and investigate regressions.
 
 See [AGENTS.md](AGENTS.md) for verification and documentation requirements.
+
+## Origins
+
+The library grew out of work on three Tensoli applications: TIS (Tensoli
+Ion Spectrometry), TUP (Tensoli UPLC Platform) and TOM (Tensoli Object
+Manager). The idea of describing HDF5 files with a JSON Schema vocabulary
+originated in TOM. The library extended that idea to use one definition
+for validation, file creation and recording.
+
+The [original integration results](docs/verification.md) document those
+early uses. The library and its tests run independently of all three applications.
 
 ## License
 

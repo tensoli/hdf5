@@ -50,7 +50,9 @@ metadata and filter overhead, not sustained throughput.
 
 ## Application measurements
 
-Library `cc8b8f0`, darwin/arm64. See the [integration checks](verification.md).
+These examples show streaming appends and bulk file creation in two
+downstream applications using library `cc8b8f0` on darwin/arm64.
+See the [historical integration checks](verification.md).
 
 Single offline runs using identical synthetic input for each implementation.
 Timings exclude compilation. RSS is the maximum for the whole test process

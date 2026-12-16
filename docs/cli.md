@@ -172,7 +172,7 @@ with absolute paths to numeric vectors matching the **unsliced** dimensions.
 - A `sample_rate_hz` attribute converts sample indices to elapsed minutes.
   PDA matrices with `wavelength_nm` show time horizontally and wavelength
   vertically. Select a row for a spectrum or a column for a chromatogram.
-- TIS `continuum` groups accept `scan,sample` selections. Selected scans
+- Packed `continuum` groups accept `scan,sample` selections. Selected scans
   must share a grid, length and encoding (float32 or uint16). The plot uses
   retention time in seconds and m/z when the axis length matches, otherwise
   sample indices. Select at most 1,048,576 scans at once.

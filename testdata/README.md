@@ -1,7 +1,8 @@
-# Producer fixtures
+# HDF5 compatibility fixtures
 
-Original, unrepacked outputs of the existing application writers using
-synthetic inputs and loopback tests, not live instrument captures.
+The six files below are original, unrepacked outputs from independent
+writers using synthetic inputs and loopback tests. They are fixed test
+inputs; running the suite does not require the original applications.
 Go 1.27.5 on darwin/arm64; reference HDF5 tools 2.3.0. Temporary Go
 test overlays copied closed files before test cleanup. No production
 writer changes. Regeneration can change UUIDs, timestamps and file bytes.
