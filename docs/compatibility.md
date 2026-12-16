@@ -43,9 +43,10 @@ describes what the schema can require, not everything the reader checks.
   nonempty variable-length members inside written compound records.
 - **Sparse variable-length fills:** With HDF5 1.14.6 and 2.0.0, a read of
   an unallocated chunk after an append can attempt a heap write on a
-  read-only file. The [native probe](../testdata/check-empty-fill.c) disables
-  the chunk cache on these versions for unfiltered data. HDF5 2.3.0 uses
-  its default cache settings.
+  read-only file. The [native probe](../testdata/check-empty-fill.c) checks
+  a native-written control first. Only if that reader requires write intent
+  for its own sparse strings does it check the appended labels in a writable
+  memory image. The original file stays sparse and unmodified.
 - **Filters:** no plugin loader, SZIP, N-bit, integer scale-offset or
   arbitrary custom pipelines. An unknown active filter fails decoding;
   metadata inspection alone does not prove the data can be read.

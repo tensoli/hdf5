@@ -141,7 +141,11 @@ func checkNative(t *testing.T, source, file string) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if out, err := exec.Command(probe, file).CombinedOutput(); err != nil {
+	run := exec.Command(probe, file)
+	run.Dir = dir
+	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	} else if len(out) != 0 {
+		t.Logf("%s", out)
 	}
 }
