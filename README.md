@@ -42,6 +42,8 @@ for creation and recording. [`storage.unlimited`](docs/schema.md#unlimited-dimen
 accepts one or more named axes. Appends grow only the leading axis.
 Set `storage.fletcher32: true` to checksum each stored chunk during
 creation and recording. Reads verify the selected chunks automatically.
+The writer uses the minimum common byte width for chunk dimensions
+and element size, as required by HDF5 2.0.0.
 Chunk indexes are selected automatically. The reader follows fixed and
 extensible array pages and V2 chunk B-trees on demand. See [index
 selection and limits](docs/compatibility.md#file-writer).

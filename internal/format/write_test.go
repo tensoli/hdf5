@@ -33,6 +33,31 @@ func writeTestFile(t *testing.T, root *Node) string {
 	return path
 }
 
+func TestChunkDimensionEncoding(t *testing.T) {
+	for _, tc := range []struct {
+		chunks []uint64
+		size   uint64
+		want   []byte // width followed by dimensions and element size
+	}{
+		{[]uint64{255}, 8, []byte{1, 255, 8}},
+		{[]uint64{64, 394}, 8, []byte{2, 64, 0, 138, 1, 8, 0}},
+		{[]uint64{1}, 256, []byte{2, 1, 0, 0, 1}},
+		{[]uint64{65535}, 1, []byte{2, 255, 255, 1, 0}},
+		{[]uint64{65536}, 1, []byte{3, 0, 0, 1, 1, 0, 0}},
+		{[]uint64{1 << 24}, 1, []byte{4, 0, 0, 0, 1, 1, 0, 0, 0}},
+	} {
+		v := &Values{Type: Datatype{Size: tc.size}, Shape: tc.chunks}
+		layout, err := new(writer).layout(&Node{Data: v, Chunks: tc.chunks}, chunkIndex{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Single-chunk index type and address occupy the final nine bytes.
+		if got := layout[4 : len(layout)-9]; !bytes.Equal(got, tc.want) {
+			t.Errorf("chunks %v, element size %d: got %x, want %x", tc.chunks, tc.size, got, tc.want)
+		}
+	}
+}
+
 func TestRecordingFailures(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "record")
 	if err != nil {

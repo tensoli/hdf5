@@ -366,11 +366,18 @@ func (idx chunkIndex) records(b encoder, first, n int) (encoder, error) {
 }
 
 func (w *writer) layout(node *Node, idx chunkIndex) (encoder, error) {
-	layout := encoder{4, 2, 0, byte(len(node.Chunks) + 1), 4}
-	for _, n := range node.Chunks {
-		layout.u32(n)
+	// HDF5 2.0.0 requires the smallest common width, including the
+	// trailing element size, even when a wider field would fit.
+	dims := append(slices.Clone(node.Chunks), node.Data.Type.Size)
+	width := (bits.Len64(slices.Max(dims)) + 7) / 8
+	layout := encoder{4, 2, 0, byte(len(dims)), byte(width)}
+	for _, n := range dims {
+		var err error
+		layout, err = AppendUint(layout, width, n)
+		if err != nil {
+			return nil, err
+		}
 	}
-	layout.u32(node.Data.Type.Size)
 	addr := uint64(Undefined)
 	var err error
 	allocated := slices.ContainsFunc(idx.entries, func(ref chunkRef) bool { return ref.addr != Undefined })
