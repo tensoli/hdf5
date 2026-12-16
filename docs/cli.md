@@ -10,7 +10,9 @@ structured output from YAML to JSON. Exit codes: 0 success, 1 mismatch,
   Datasets with attributes use `value`.
 - `tree FILE [PATH] [--depth N] [--attributes] [--fields] [--storage]`:
   display groups, `@attributes`, `.fields`, hard aliases (`=>`) and
-  symbolic links (`->`). External targets are never opened.
+  symbolic links (`->`). Both `tree` and `create --dry-run --tree` show
+  the root as `/` and group names without trailing slashes.
+  External targets are never opened.
 - `info FILE [PATH] [--recursive]`: file totals or physical object metadata
   including [dataset axes](#dataset-axes).
 - `axes FILE PATH [--json]`: show dimensions and attached coordinate scales.

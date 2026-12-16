@@ -266,8 +266,6 @@ func (a *app) previewPlan(dest string, plan *schema.Resolution, tree bool) error
 			}
 			total += uint64(size)
 			datasets[p] = object{"dtype": inspect.Type(v.Type), "shape": inspect.Space(space), "logical_bytes": size}
-		} else if p != "/" {
-			l.name += "/"
 		}
 		for _, k := range inspect.Keys(n.Attrs) {
 			l.add("@"+k, inspect.Label(n.Attrs[k].Type))

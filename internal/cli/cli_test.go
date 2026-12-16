@@ -121,7 +121,7 @@ files:
 `)
 	dest := filepath.Join(dir, "file.h5")
 	args := []string{"create", doc, dest, "--inputs", inputs}
-	run(t, 0, append(args, "--dry-run", "--tree")...)
+	preview := run(t, 0, append(args, "--dry-run", "--tree")...)
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatal("dry run wrote a file")
 	}
@@ -135,6 +135,11 @@ files:
 		t.Fatal(got)
 	}
 	tree := run(t, 0, "tree", dest)
+	for _, output := range []string{preview, tree} {
+		if !strings.HasPrefix(output, "/\n") || !strings.Contains(output, "── signals\n") || !strings.Contains(output, "── s1\n") {
+			t.Fatal(output)
+		}
+	}
 	for _, want := range []string{"float32[0, 3]", "uint64[3]", "uint64[1]", "float32[2, 2]"} {
 		if !strings.Contains(tree, want) {
 			t.Fatal(tree)

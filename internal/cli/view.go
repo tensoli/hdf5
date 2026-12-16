@@ -165,13 +165,8 @@ func (a *app) view(f *inspect.File, kind, root string) error {
 			if o == nil {
 				return nil
 			}
-			if o.Links != nil {
-				if name != "/" {
-					l.name += "/"
-				}
-				if d == depth && len(o.Links) > 0 {
-					l.name += " …"
-				}
+			if d == depth && len(o.Links) > 0 {
+				l.name += " …"
 			}
 			if a.attrs {
 				for _, k := range inspect.Keys(o.Attributes) {
