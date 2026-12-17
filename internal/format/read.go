@@ -185,38 +185,65 @@ func (r *reader) read(path string, ds *Dataset, sel *Selection) (*Values, error)
 	return v, nil
 }
 
+type readRegion struct {
+	shape, start, first, end, pos []uint64
+}
+
 func (r *reader) readSelection(path string, ds *Dataset, s Selection, raw []byte) error {
-	cr := chunkReader{r: r, path: path, ds: ds}
-	var err error
-	if ds.Layout == "chunked" {
-		cr.size, err = ByteSize(ds.Type.Size, ds.Chunks, r.Limit)
+	rank := len(s.Count)
+	region := readRegion{
+		shape: ds.Space.Shape, start: make([]uint64, rank),
+		first: make([]uint64, rank), end: s.Count, pos: make([]uint64, rank),
+	}
+	if ds.Layout != "chunked" {
+		return r.readRegion(path, ds, s, raw, nil, region)
+	}
+	size, err := ByteSize(ds.Type.Size, ds.Chunks, r.Limit)
+	if err != nil {
+		return err
+	}
+	cr := chunkReader{r: r, path: path, ds: ds, size: size}
+	region.shape = ds.Chunks
+	region.end = make([]uint64, rank)
+	start, first, end := region.start, region.first, region.end
+	for {
+		for i, width := range ds.Chunks {
+			x := s.Start[i] + first[i]*s.Stride[i]
+			start[i] = x - x%width
+			end[i] = first[i] + min(s.Count[i]-first[i], 1+(width-1-x%width)/s.Stride[i])
+		}
+		chunk, err := cr.load(start)
 		if err != nil {
 			return err
 		}
+		if err := r.readRegion(path, ds, s, raw, chunk, region); err != nil {
+			return err
+		}
+		i := rank - 1
+		for i >= 0 && end[i] == s.Count[i] {
+			first[i] = 0
+			i--
+		}
+		if i < 0 {
+			return nil
+		}
+		first[i] = end[i]
 	}
-	rank := len(s.Count)
-	pos := make([]uint64, rank)
-	start := make([]uint64, rank)
-	var cached []uint64
-	var chunk []byte
-	for out := 0; out < len(raw); {
-		// Copy the longest consecutive run on the inner axis without
-		// crossing a chunk. Carry higher dimensions in row-major order.
+}
+
+func (r *reader) readRegion(path string, ds *Dataset, s Selection, raw, chunk []byte, region readRegion) error {
+	first, end, pos := region.first, region.end, region.pos
+	rank := len(pos)
+	copy(pos, first)
+	for {
 		run := uint64(1)
 		if rank > 0 && s.Stride[rank-1] == 1 {
-			run = s.Count[rank-1] - pos[rank-1]
+			run = end[rank-1] - pos[rank-1]
 		}
-		var index uint64
-		for i, n := range ds.Space.Shape {
-			x := s.Start[i] + pos[i]*s.Stride[i]
-			if ds.Layout == "chunked" {
-				n = ds.Chunks[i]
-				start[i] = x - x%n
-				x %= n
-				if i == rank-1 {
-					run = min(run, n-x)
-				}
-			}
+		var index, out uint64
+		for i, n := range region.shape {
+			x := s.Start[i] + pos[i]*s.Stride[i] - region.start[i]
+			out = out*s.Count[i] + pos[i]
 			if index > (math.MaxUint64-x)/n {
 				return ErrLimit
 			}
@@ -226,16 +253,10 @@ func (r *reader) readSelection(path string, ds *Dataset, s Selection, raw []byte
 			return ErrLimit
 		}
 		offset, n := index*ds.Type.Size, run*ds.Type.Size
+		out *= ds.Type.Size
 		var data []byte
 		switch ds.Layout {
 		case "chunked":
-			if cached == nil || !slices.Equal(start, cached) {
-				chunk, err = cr.load(start)
-				if err != nil {
-					return err
-				}
-				cached = append(cached[:0], start...)
-			}
 			if chunk != nil {
 				data = chunk[offset : offset+n]
 			}
@@ -259,23 +280,24 @@ func (r *reader) readSelection(path string, ds *Dataset, s Selection, raw []byte
 			return ErrUnsupported
 		}
 		if data == nil {
-			if err := r.fillData(ds, raw[out:out+int(n)]); err != nil {
+			if err := r.fillData(ds, raw[out:out+n]); err != nil {
 				return err
 			}
 		} else {
 			copy(raw[out:], data)
 		}
-		out += int(n)
-		for i := rank - 1; i >= 0; i-- {
+		for i := rank - 1; ; i-- {
+			if i < 0 {
+				return nil
+			}
 			pos[i] += run
-			if pos[i] < s.Count[i] {
+			if pos[i] < end[i] {
 				break
 			}
-			pos[i] = 0
+			pos[i] = first[i]
 			run = 1
 		}
 	}
-	return nil
 }
 
 // Field projects a fixed-size compound member without Go struct padding.
