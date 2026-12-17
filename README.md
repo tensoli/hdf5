@@ -166,7 +166,8 @@ samples, err := hdf5.Numbers[float64](v)
 
 `f` is an `io.ReaderAt`; `info` is its file info. Keep the input stable
 and inspect again after a flush. `Limit` bounds individual blocks and
-results; method budgets bound cumulative reads in bytes. Use `Lookup`
+results; method budgets bound cumulative reads in bytes. A `Read` loads
+each selected chunk at most once, including for strided selections. Use `Lookup`
 for metadata, `Preview` for small values and `Values.Field` or
 `Values.Strings` for compound or string data. See the [runnable example](hdf5_test.go).
 

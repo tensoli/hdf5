@@ -1,5 +1,11 @@
 # HDF5 decisions
 
+## 2026-12-17 — Read selections in chunk order (accepted)
+
+Load each intersecting chunk once and scatter selected values into row-major
+output. This avoids repeated decompression across rows without raising the
+read budget or retaining multiple decoded chunks.
+
 ## 2026-12-16 — Sparse fills and non-finite values (accepted)
 
 Keep sparse string fills rather than allocating missing chunks to work

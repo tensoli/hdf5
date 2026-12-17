@@ -11,6 +11,33 @@ import (
 	"testing"
 )
 
+func TestStridedTileReadBudget(t *testing.T) {
+	raw := make([]byte, 128*64)
+	var want []byte
+	for i := range raw {
+		raw[i] = byte(i*17 + i/64)
+		if i/64%3 == 1 && i%64%2 == 1 {
+			want = append(want, raw[i])
+		}
+	}
+	v := &Values{Type: Datatype{Class: "uint", Size: 1}, Shape: []uint64{128, 64}, Raw: raw}
+	n := &Node{Data: v, Chunks: []uint64{32, 16}}
+	file := writeTestFile(t, &Node{Children: map[string]*Node{"x": n}})
+	m := inspectFile(t, file)
+	src := sourceFile(t, file)
+	sel := &Selection{Start: []uint64{1, 1}, Count: []uint64{43, 32}, Stride: []uint64{3, 2}}
+	got, err := m.Read(src, "/x", sel, src.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.Raw, want) {
+		t.Fatal("incorrect strided values across tiles")
+	}
+	if _, err := m.Read(src, "/x", sel, uint64(len(raw)-1)); !errors.Is(err, ErrLimit) {
+		t.Fatalf("expected read limit, got %v", err)
+	}
+}
+
 func TestTileEdges(t *testing.T) {
 	// All three axes end in partial tiles. Leave an interior tile empty.
 	var raw, packed []byte
