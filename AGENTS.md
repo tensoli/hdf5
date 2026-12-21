@@ -5,6 +5,17 @@ each session. Use the [release criteria](README.md#release-criteria) and
 [supported profile](docs/compatibility.md#support-matrix) to prioritize work.
 Keep the library, CLI and test suite independent of downstream applications.
 
+## GitHub workflow
+
+- Keep `main` as the only permanent branch. Start from a GitHub issue
+  and branch from current `main` as `fix/<number>-<slug>` or
+  `feature/<number>-<slug>`.
+- Verify locally before pushing. Open a pull request against `main` with
+  `Closes #<number>` so the merge closes the issue.
+- “Close MR” means squash-merge the pull request after CI and Compatibility
+  pass on its latest commit. Delete the merged branch and fast-forward
+  local `main`. Tag releases from `main`.
+
 ## Design and implementation
 
 - Keep the standalone command in `cmd/hdf5` and CLI parsing and presentation
