@@ -207,6 +207,32 @@ stream committed data directly from open files.
 `Create` also supports hard, soft and external links through
 [`Inputs.Links`](docs/schema.md#creation), including hard links to ancestors.
 
+### Archiving completed recordings
+
+After `Finish`, close the file and keep exclusive access during optimization.
+Choose one of these calls:
+
+```go
+err := hdf5.Optimize("run.h5")
+```
+
+```go
+err := hdf5.OptimizeTo("run.h5", "archive/run.h5")
+```
+
+`Optimize` atomically replaces the source. `OptimizeTo` leaves the source
+intact and creates a separate archive in an existing directory. The destination
+may be on another filesystem. `errors.Is(err, os.ErrExist)` reports an
+occupied destination, including one created during optimization.
+
+Both calls rebuild the final snapshot and verify the metadata and decoded
+values before publication. If an eligible original is already as small or
+smaller, `Optimize` retains it and `OptimizeTo` copies it. A `nil` result
+means the archive is ready. `errors.Is(err, hdf5.ErrDurability)` means the
+verified archive is visible but syncing its directory failed.
+
+See [archive layouts and filesystem requirements](docs/compatibility.md#archive-optimization).
+
 ## Supported HDF5 features
 
 **Metadata and values.** The [metadata reader](internal/format/metadata.go)
