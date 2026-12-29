@@ -25,6 +25,7 @@ type Recording struct {
 	file          *os.File
 	root          *Node
 	paths         map[string]*Node
+	targets       []*Node
 	dirty, closed bool
 	failed        error
 }
@@ -40,7 +41,12 @@ func Begin(file *os.File, root *Node) (*Recording, error) {
 		return nil, ErrInvalid
 	}
 	rec := &Recording{
-		w:    writer{dst: file, end: 48, streams: make(map[*Node]*stream), fixed: make(map[*Node]uint64)},
+		w: writer{
+			root: root, dst: file, end: 48,
+			streams: make(map[*Node]*stream),
+			fixed:   make(map[*Node]uint64),
+			layouts: make(map[*Node]encoder),
+		},
 		file: file, root: root, paths: make(map[string]*Node), dirty: true,
 	}
 	if err := rec.prepare("/", root, 0); err != nil {
@@ -68,12 +74,15 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 		if v == nil {
 			return ErrInvalid
 		}
-		if v.Type.Committed != "" || HasReferences(v.Type) {
+		if v.Type.Committed != "" || HasReferences(v.Type) && !node.ScaleAttribute(name) {
 			return fmt.Errorf("%s/@%s: references require Create: %w", strings.TrimSuffix(path, "/"), name, ErrUnsupported)
 		}
 	}
-	for name, child := range node.Children {
-		if err := rec.prepare(strings.TrimSuffix(path, "/")+"/"+name, child, depth+1); err != nil {
+	if node.Scales != nil && (node.Attrs["REFERENCE_LIST"] != nil || node.Attrs["DIMENSION_LIST"] != nil) {
+		rec.targets = append(rec.targets, node)
+	}
+	for _, name := range slices.Sorted(maps.Keys(node.Children)) {
+		if err := rec.prepare(strings.TrimSuffix(path, "/")+"/"+name, node.Children[name], depth+1); err != nil {
 			return err
 		}
 	}
@@ -175,7 +184,7 @@ func (rec *Recording) SetAttributes(n *Node, attrs map[string]*Values) error {
 		return ErrInvalid
 	}
 	for name, v := range attrs {
-		if !validName(name) || v == nil {
+		if !validName(name) || v == nil || n.ScaleAttribute(name) {
 			return ErrInvalid
 		}
 		if v.Type.Committed != "" || HasReferences(v.Type) {
@@ -256,6 +265,15 @@ func (rec *Recording) Flush() error {
 	}
 	if !rec.dirty {
 		return nil
+	}
+	if len(rec.targets) > 0 {
+		rec.w.addresses = make(map[*Node]uint64, len(rec.targets))
+		for _, target := range rec.targets {
+			if err := rec.w.reserveTarget(target); err != nil {
+				rec.failed = err
+				return err
+			}
+		}
 	}
 	addr, err := rec.w.object("/", rec.root, 0)
 	if err == nil {

@@ -95,7 +95,7 @@ func TestIndexedModels(t *testing.T) {
 				grid.Unlimited, b.Unlimited = 1, 0
 				dims = "a = UNLIMITED ; // (33 currently) b = 35 ;"
 			}
-			if err := root.AddDimensionScales(); err != nil {
+			if err := root.AddDimensionScales(""); err != nil {
 				t.Fatal(err)
 			}
 			file := writeTestFile(t, root)

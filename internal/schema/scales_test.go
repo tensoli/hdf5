@@ -38,10 +38,6 @@ func TestScalePlanning(t *testing.T) {
 		"x":{"dtype":"float64","shape":[2],"scale":"x"},
 		"data":{"dtype":"int32","shape":[2],"axes":[{"scales":["/x"]}]}
 	}}`
-	s := compile(t, text)
-	if _, err := s.Begin(nil, Inputs{}); !errors.Is(err, format.ErrUnsupported) {
-		t.Fatal(err)
-	}
 	for _, invalid := range []string{
 		strings.Replace(text, `"/x"`, `"/missing"`, 1),
 		strings.Replace(text, `,"scale":"x"`, "", 1),

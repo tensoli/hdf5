@@ -102,6 +102,10 @@ func plannedObject(n *format.Node, depth int) (*object, error) {
 	}
 	o.attrs = make(map[string]*object)
 	for key, v := range n.Attrs {
+		if n.ScaleAttribute(key) && format.HasReferences(v.Type) {
+			o.attrs[key] = valueObject("attribute", v.Type, format.Dataspace{Shape: v.Shape})
+			continue
+		}
 		attr, err := plannedValue("attribute", v, false)
 		if err != nil {
 			return nil, fmt.Errorf("@%s: %w", key, err)
@@ -112,9 +116,6 @@ func plannedObject(n *format.Node, depth int) (*object, error) {
 }
 
 func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
-	if spec != nil && spec.hasScales {
-		return fmt.Errorf("%s: dimension scales require Create: %w", path, format.ErrUnsupported)
-	}
 	parts, err := names(path)
 	if err != nil || len(parts) == 0 || spec == nil || spec.schema == nil || len(in.Rows) > 0 || len(in.Links) > 0 {
 		return fmt.Errorf("%s: invalid group definition", path)
@@ -129,10 +130,11 @@ func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
 	if i == len(parts) || parent.kind != "group" {
 		return fmt.Errorf("%s: already defined or not a group", path)
 	}
-	plan, err := spec.Plan(in)
+	plan, err := spec.plan(planner{Inputs: in, root: spec.document, prefix: path})
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	check := plannedScales(plan, path)
 	for j := len(parts) - 1; j > i; j-- {
 		plan = &format.Node{Children: map[string]*format.Node{parts[j]: plan}}
 	}
@@ -145,11 +147,15 @@ func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
 	for _, name := range parts[i+1:] {
 		group = group.children[name]
 	}
+	group.checkScales = check
 	key := parts[i]
 	parent.children[key] = child
 	parent.value.(map[string]any)[key] = child.value
 	r.groups[group] = spec
-	if err = r.validate(); err == nil {
+	node.Children[key] = plan
+	err = r.validate()
+	delete(node.Children, key)
+	if err == nil {
 		err = r.writer.Attach(node, key, "/"+strings.Join(parts[:i+1], "/"), plan)
 	}
 	if err != nil {

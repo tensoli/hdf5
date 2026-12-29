@@ -314,7 +314,7 @@ func (s *Schema) plan(p planner) (*format.Node, error) {
 		return nil, err
 	}
 	if s.hasScales {
-		if err := root.AddDimensionScales(); err != nil {
+		if err := root.AddDimensionScales(p.prefix); err != nil {
 			return nil, err
 		}
 	}
@@ -329,8 +329,9 @@ func (s *Schema) plan(p planner) (*format.Node, error) {
 
 type planner struct {
 	Inputs
-	root  map[string]any
-	local map[string]map[string]uint64
+	prefix string
+	root   map[string]any
+	local  map[string]map[string]uint64
 }
 
 func (in planner) namedType(p string) (format.Datatype, error) {
