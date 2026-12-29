@@ -202,6 +202,19 @@ on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`
 with `hdf5.Inputs{Dimensions: ..., Values: ...}`. For [recording](docs/schema.md#recording)
 use `Define` for late groups, `Append` for rows, `SetAttributes` for
 metadata changes, then `Flush` or `Finish`. Close the file in the application.
+With the [example schema](#example), supply an estimate for a new recording:
+
+```go
+rec, err := schema.Begin(f, hdf5.Inputs{
+    Dimensions: map[string]uint64{"N": 36000},
+})
+```
+
+Without initial data, `/time` starts at `[0]` and `/signal` at `[0, 3]`.
+`Begin` and `Define` now treat the leading unlimited dimension of an empty
+stream as a [row estimate](docs/schema.md#recording). To start with readable
+fill rows, supply them explicitly. `Create` still uses the requested extent.
+
 Use keyed `Inputs` literals. For fixed datasets, [row sources](docs/schema.md#row-sources)
 stream committed data directly from open files.
 `Create` also supports hard, soft and external links through

@@ -1,5 +1,15 @@
 # HDF5 decisions
 
+## 2026-12-29 — Capacity estimates for empty streams (accepted)
+
+Use the leading unlimited dimension as a row estimate in both `Begin`
+and `Define` when initial values are absent. This lets scheduled runs
+finish early or exceed their estimate without exposing unwritten rows.
+Keep actual extents for explicit data and `Create`. Callers needing an
+initial fill prefix must now supply it. [Measurements](docs/performance.md#recording-capacity)
+support a bounded reservation of chunk references on the first complete
+band, avoiding allocations for streams that remain empty.
+
 ## 2026-12-29 — Archive completed recordings (accepted)
 
 Use separate [Optimize and OptimizeTo](README.md#archiving-completed-recordings)

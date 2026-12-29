@@ -226,14 +226,15 @@ storage:
   unlimited: [T, X]
 ```
 
-With `Inputs.Dimensions` set to `T=10` and `X=100`, the current shape is
-`[10,100,4]` and `Dataset.Space.Max` is `[hdf5.Undefined,hdf5.Undefined,4]`.
+With `Inputs.Dimensions` set to `T=10` and `X=100`, `Create` produces
+`[10,100,4]`. `Begin` and `Define` start at `[0,100,4]` without supplied
+values. In both cases `Dataset.Space.Max` is `[hdf5.Undefined,hdf5.Undefined,4]`.
 `storage.unlimited` requires chunks and a nonempty list of distinct
 dimension names. Order does not matter. Each name marks every matching
 axis without an offset. Unlisted axes keep their initial extents. An
 unlimited axis can start at zero; supply a positive chunk size.
 
-`Create`, `Begin` and `Define` use the same settings. `Append` requires
+`Append` requires
 an unlimited leading axis and complete rows. The remaining extents stay
 at their initial sizes during recording, including other unlimited axes.
 The `dimensions` keyword constrains current extents during validation
@@ -425,8 +426,26 @@ Do not supply both `Rows` and `Values` for a path.
 
 ## Recording
 
-`Schema.Begin` starts a recording on a fresh caller-owned
-file. The initial state must pass validation. `Append` takes a batch of
+`Schema.Begin` starts a recording on a fresh caller-owned file. For `Begin`
+and `Recording.Define`, a leading unlimited dimension in `Inputs.Dimensions`
+estimates the row count when the dataset has no entry in `Inputs.Values`.
+Supply zero for no estimate. The stream starts empty, including when the
+schema specifies `storage.fill` or `default`. Fixed datasets, trailing axes
+and datasets with supplied values keep their requested extents.
+
+For example, a scan matrix with `shape: [N, M]`, `chunks: [64, 1024]`
+and `unlimited: [N]` starts at `[0, 1024]` with `N=36000` and `M=1024`.
+The first scan occupies row zero. Finishing after 35,999 or 36,001 scans
+preserves exactly that many rows. The estimate does not change schema
+limits or maximum dimensions. The writer [reserves bounded index space](performance.md#recording-capacity)
+when the first complete band arrives.
+
+The initial state must pass validation. Supply matching initial rows for
+all streams sharing an extent. To migrate a recording that relied on
+implicit fill rows, supply those rows through `Inputs.Values` or append
+them explicitly. `Schema.Create` and existing files are unchanged.
+
+`Append` takes a batch of
 absolute dataset paths and typed row arrays. The leading axis grows;
 the other axes and physical type must match. Streams sharing a dimension
 must still agree after the batch. Independent streams may grow at different
