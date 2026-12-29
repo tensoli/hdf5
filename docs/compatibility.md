@@ -24,7 +24,7 @@ describes what the schema can require, not everything the reader checks.
 | Variable-length sequences | Bytes, typed and nested | Yes | Yes | Base type, not elements |
 | Committed datatypes | Local hard-linked definitions | Yes | No | Identity or structural match |
 | Object references | Standard 8-byte, including null | Local hard targets | No | Type; no general target constraint |
-| Dimension scales | Labels, attachments and reverse references | Yes | No | Name, labels, ordered associations |
+| Dimension scales | Labels, attachments and reverse references | Yes | Fixed and appendable scales, labels | Name, labels, ordered associations |
 | Layout messages | v3/v4 and chunked v5 | Contiguous or chunked | Fixed or chunked, growth requires chunks | No layout constraint |
 | Chunk indexes | Single, implicit, fixed/extensible arrays, v1/v2 trees | Automatic modern subset below | Same | No index constraint |
 | Sparse regions | Defined/default fills | Omit unwritten regions and fill-only tiles | Same | Scalar values only, not allocation |

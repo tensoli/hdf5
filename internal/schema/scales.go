@@ -82,7 +82,32 @@ func parseScales(doc map[string]any) (*format.DimensionScales, error) {
 	return d, nil
 }
 
-func matchScales(m *format.Metadata, got, want *format.DimensionScales) error {
+func plannedScales(root *format.Node, prefix string) func(string, *format.DimensionScales) error {
+	return func(path string, want *format.DimensionScales) error {
+		n := root
+		for name := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
+			n = n.Children[name]
+			if n == nil {
+				return format.ErrInvalid
+			}
+		}
+		if n.Data == nil || n.Null {
+			return format.ErrInvalid
+		}
+		var got format.DimensionScales
+		if n.Scales != nil {
+			got = *n.Scales
+		}
+		if got.Axes == nil && want.Axes != nil {
+			got.Axes = make([]format.Axis, len(n.Data.Shape))
+		}
+		return matchScales(&got, want, func(actual, expected string) bool {
+			return actual == prefix+expected
+		})
+	}
+}
+
+func matchScales(got, want *format.DimensionScales, same func(string, string) bool) error {
 	if want.IsScale && (!got.IsScale || got.Name != want.Name) {
 		return fmt.Errorf("expected dimension scale %q", want.Name)
 	}
@@ -101,9 +126,7 @@ func matchScales(m *format.Metadata, got, want *format.DimensionScales) error {
 			return fmt.Errorf("axis %d expected scales %v, found %v", i, axis.Scales, a.Scales)
 		}
 		for j, p := range axis.Scales {
-			expected, err := m.Lookup(p)
-			actual, _ := m.Lookup(a.Scales[j])
-			if err != nil || expected != actual {
+			if !same(a.Scales[j], p) {
 				return fmt.Errorf("axis %d expected scale %q, found %q", i, p, a.Scales[j])
 			}
 		}

@@ -44,7 +44,11 @@ func inspect(src format.Source, scales bool) (*object, error) {
 			if err != nil {
 				return err
 			}
-			return matchScales(meta, got, want)
+			return matchScales(got, want, func(actual, expected string) bool {
+				a, err := meta.Lookup(expected)
+				b, _ := meta.Lookup(actual)
+				return err == nil && a == b
+			})
 		}
 	}
 	return root, err

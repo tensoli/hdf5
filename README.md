@@ -193,7 +193,9 @@ and [sequence representation](docs/schema.md#variable-length-sequences).
 `IsScale`, `Name` and one `Axis` per dimension. `Axis.Label` is the axis
 label and `Axis.Scales` lists attached dataset paths in order. The reader
 checks reciprocal references without loading coordinate arrays.
-Use [`scale` and `axes`](docs/schema.md#dimension-scales) for creation and validation.
+Use [`scale` and `axes`](docs/schema.md#dimension-scales) for creation,
+recording and validation. Recordings can share fixed and growing scales
+across datasets and preserve labels and attachment order at each flush.
 
 `hdf5.Compile(doc)` accepts a parsed [schema](docs/schema.md). Use `Validate`
 on a source, or `Create` and `Begin` on an empty caller-owned `*os.File`

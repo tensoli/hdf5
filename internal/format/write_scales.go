@@ -10,7 +10,7 @@ import (
 
 // AddDimensionScales materializes ordinary attributes in the concrete plan.
 // All objects and hard aliases must already exist; Write resolves addresses.
-func (root *Node) AddDimensionScales() error {
+func (root *Node) AddDimensionScales(prefix string) error {
 	ref := Datatype{Class: "reference", Size: 8}
 	reverse := Datatype{Class: "compound", Size: 16, Fields: []Field{
 		{Name: "dataset", Type: ref},
@@ -22,7 +22,7 @@ func (root *Node) AddDimensionScales() error {
 	}
 	var visit func(string, *Node) error
 	visit = func(p string, n *Node) error {
-		if len(p) > 65536 || strings.Count(p, "/") > 128 {
+		if len(prefix)+len(p) > 65536 || strings.Count(prefix, "/")+strings.Count(p, "/") > 128 {
 			return fmt.Errorf("%s: %w", p, ErrLimit)
 		}
 		for _, key := range slices.Sorted(maps.Keys(n.Children)) {
@@ -40,8 +40,8 @@ func (root *Node) AddDimensionScales() error {
 		if n.Attrs == nil {
 			n.Attrs = make(map[string]*Values)
 		}
-		for _, name := range []string{"CLASS", "NAME", "DIMENSION_LIST", "REFERENCE_LIST", "DIMENSION_LABELS"} {
-			if _, ok := n.Attrs[name]; ok {
+		for name := range n.Attrs {
+			if n.ScaleAttribute(name) {
 				return fmt.Errorf("%s/@%s: conflicts with dimension scale metadata: %w", p, name, ErrInvalid)
 			}
 		}
@@ -59,12 +59,13 @@ func (root *Node) AddDimensionScales() error {
 			}
 			forward.Sequences[i] = Values{Type: ref, Shape: []uint64{uint64(len(axis.Scales))}, References: axis.Scales}
 			seen := make(map[*Node]bool)
-			for _, target := range axis.Scales {
+			for j, target := range axis.Scales {
 				scale := root.referenceTarget(target)
 				if d.IsScale || scale == nil || scale.Scales == nil || !scale.Scales.IsScale || seen[scale] {
 					return fmt.Errorf("%s: axis %d invalid or duplicate scale %q: %w", p, i, target, ErrInvalid)
 				}
 				seen[scale] = true
+				axis.Scales[j] = prefix + target
 				n.Attrs["DIMENSION_LIST"] = forward
 				v := back[scale]
 				if v == nil {
@@ -72,7 +73,7 @@ func (root *Node) AddDimensionScales() error {
 					back[scale] = v
 				}
 				v.Shape[0]++
-				v.References = append(v.References, p)
+				v.References = append(v.References, prefix+p)
 				v.Raw = append(v.Raw, make([]byte, 16)...)
 				binary.LittleEndian.PutUint32(v.Raw[len(v.Raw)-8:], uint32(i))
 			}
@@ -86,4 +87,12 @@ func (root *Node) AddDimensionScales() error {
 		n.Attrs["REFERENCE_LIST"] = refs
 	}
 	return nil
+}
+
+func (n *Node) ScaleAttribute(name string) bool {
+	switch name {
+	case "CLASS", "NAME", "DIMENSION_LIST", "REFERENCE_LIST", "DIMENSION_LABELS":
+		return n.Scales != nil
+	}
+	return false
 }

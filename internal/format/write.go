@@ -80,6 +80,7 @@ type writer struct {
 	end       uint64
 	streams   map[*Node]*stream
 	fixed     map[*Node]uint64
+	layouts   map[*Node]encoder
 }
 
 func (w *writer) emit(data []byte) (uint64, error) {
@@ -143,6 +144,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		return addr, nil
 	}
 	msgs := messages{tracked: node.attrOrder != nil}
+	target, reserved := w.addresses[node]
 	if uses := uint64(node.aliases) + w.typeUses[node]; uses != 0 {
 		if uses >= math.MaxUint32 {
 			return 0, ErrLimit
@@ -199,8 +201,12 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 		if len(node.Children) != 0 {
 			return 0, ErrInvalid
 		}
-		if err := w.dataset(&msgs, node); err != nil {
+		if layout, ok := w.layouts[node]; ok {
+			msgs.encoder = layout
+		} else if err := w.dataset(&msgs, node); err != nil {
 			return 0, fmt.Errorf("%s: %w", path, err)
+		} else if reserved && w.layouts != nil && node.Unlimited&1 == 0 {
+			w.layouts[node] = slices.Clip(msgs.encoder)
 		}
 	}
 	if len(node.Attrs) > 0 || msgs.tracked {
@@ -223,7 +229,6 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	if msgs.tracked {
 		header[5] |= 12
 	}
-	target, reserved := w.addresses[node]
 	if reserved {
 		prefix := messages{encoder: header, tracked: msgs.tracked}
 		prefix.u32(node.continuationSize())
@@ -246,7 +251,7 @@ func (w *writer) object(path string, node *Node, depth int) (uint64, error) {
 	}
 	header = append(header, msgs.encoder...)
 	_, err := w.emit(header.seal())
-	if err == nil && w.fixed != nil && node.Data != nil && node.Unlimited&1 == 0 {
+	if err == nil && !reserved && w.fixed != nil && node.Data != nil && node.Unlimited&1 == 0 {
 		w.fixed[node] = addr
 	}
 	return addr, err

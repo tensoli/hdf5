@@ -326,7 +326,7 @@ identity are independent of creation order.
 ## Dimension scales
 
 `scale` and `axes` describe physical HDF5 associations. Use the same
-definitions for `Create` and `Validate`. Example with `N` and `C` supplied
+definitions for `Create`, `Begin`, `Define` and `Validate`. Example with `N` and `C` supplied
 in `Inputs.Dimensions`:
 
 ```yaml
@@ -352,8 +352,16 @@ The writer manages `CLASS`, `NAME`, `DIMENSION_LABELS`, `DIMENSION_LIST`
 and `REFERENCE_LIST` on participating datasets. Do not supply those
 attributes separately. They remain visible to `attributes` constraints.
 Validation checks the reciprocal entries of declared associations with
-a shared 64 MiB scale budget. `Begin` and `Define` reject scale schemas
-because recording snapshots can relocate reference targets.
+a shared 64 MiB scale budget.
+
+For recording, give `time` and `intensity` chunked storage with
+`unlimited: [N]` and start with `N: 0`. Append both in each batch;
+`wavelength` stays fixed. If `time` is in a separate group, declare
+`dimensions: {N: {minimum: 0}}` at the common ancestor to enforce equal
+extents across groups. Each snapshot resolves both directions of every
+association using the current object addresses. In a group defined with
+`Define("/run", ...)`, `/time` in `axes` names `/run/time` in the file.
+Scale targets must be part of the same definition.
 
 ## Object references
 
@@ -379,7 +387,7 @@ without paths are null. Raw addresses alone cannot be copied between files.
 Reads return the first hard path found by sorted depth-first traversal;
 aliases resolve to the same `*Object`. `Field` projects the corresponding
 paths. A dangling address fails the read. Recording snapshots can relocate
-objects, so `Begin`, `Define` and `SetAttributes` reject reference types.
+objects, so `Begin`, `Define` and `SetAttributes` reject caller-supplied reference types.
 
 ## Variable-length sequences
 
