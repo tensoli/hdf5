@@ -27,7 +27,7 @@ func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
 	if s.schema == nil {
 		return nil, fmt.Errorf("recording requires a schema")
 	}
-	plan, err := s.Plan(in)
+	plan, err := s.recordingPlan(in, "")
 	if err != nil {
 		return nil, err
 	}
@@ -50,6 +50,10 @@ func (s *Schema) Begin(file *os.File, in Inputs) (*Recording, error) {
 	}
 	rec.root.checkScales = plannedScales(plan, "")
 	return rec, nil
+}
+
+func (s *Schema) recordingPlan(in Inputs, prefix string) (*format.Node, error) {
+	return s.plan(planner{Inputs: in, root: s.document, prefix: prefix, recording: true})
 }
 
 func (r *Recording) source() (format.Source, error) {

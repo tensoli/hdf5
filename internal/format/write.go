@@ -29,6 +29,7 @@ type Node struct {
 	archive              *archiveDataset
 	Chunks               []uint64
 	Unlimited            uint32 // bit i selects an unlimited axis
+	ExpectedRows         uint64
 	Shuffle              bool
 	Fletcher32           bool
 	Deflate              *int

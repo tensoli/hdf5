@@ -130,7 +130,7 @@ func (r *Recording) Define(path string, spec *Schema, in Inputs) error {
 	if i == len(parts) || parent.kind != "group" {
 		return fmt.Errorf("%s: already defined or not a group", path)
 	}
-	plan, err := spec.plan(planner{Inputs: in, root: spec.document, prefix: path})
+	plan, err := spec.recordingPlan(in, path)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}

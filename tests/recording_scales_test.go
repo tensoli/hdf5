@@ -52,7 +52,7 @@ func TestRecordingDimensionScales(t *testing.T) {
 			must(err)
 			defer f.Close()
 			spec := compile(doc)
-			in := hdf5.Inputs{Dimensions: map[string]uint64{"N": 0, "M": 0}, Values: map[string]*hdf5.Values{"/axes/x": values(8, 9)}}
+			in := hdf5.Inputs{Dimensions: map[string]uint64{"N": 2, "M": 100}, Values: map[string]*hdf5.Values{"/axes/x": values(8, 9)}}
 			var rec *hdf5.Recording
 			if prefix == "" {
 				rec, err = spec.Begin(f, in)

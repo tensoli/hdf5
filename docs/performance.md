@@ -48,6 +48,36 @@ four filtered tiles. Generation with `ncgen -k nc7` is outside timing;
 the benchmark skips if `ncgen` is unavailable. This small case measures
 metadata and filter overhead, not sustained throughput.
 
+## Recording capacity
+
+The [capacity benchmark](../tests/capacity_benchmark_test.go) records a
+float64 time vector and float32 matrix with four flushes. Graph runs use
+36,000 × 3 values, 100-row batches and 256-row chunks. Scan runs use
+4,096 × 1,024 values, 32-row batches and 64-row chunks.
+
+```sh
+go test ./tests -run '^$' -bench '^BenchmarkRecordingCapacity$' -benchmem -benchtime=5x -count=3
+```
+
+Median of three separate test processes per case, five recordings per
+process, Apple M3, darwin/arm64, Go 1.27.5. Allocations and allocated
+bytes are per recording. Peak RSS covers the process (`/usr/bin/time -l`).
+Append and flush times are per call.
+
+| Workload | Estimate | Allocations | Allocated B | Peak RSS MiB | Append µs | Flush ms | File B |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Graph | 0 | 15,112 | 944,696 | 13.77 | 9.50 | 6.02 | 749,000 |
+| Graph | 36,000 | 15,096 | 927,096 | 13.92 | 6.89 | 5.74 | 749,000 |
+| Graph | 2⁶⁰ | 15,095 | 931,427 | 13.78 | 6.96 | 5.82 | 749,000 |
+| Scan | 0 | 5,956 | 813,923 | 13.98 | 21.82 | 9.27 | 16,817,846 |
+| Scan | 4,096 | 5,944 | 810,899 | 14.16 | 22.32 | 9.65 | 16,817,846 |
+| Scan | 2⁶⁰ | 5,944 | 820,096 | 13.84 | 22.37 | 9.52 | 16,817,846 |
+
+Accurate estimates reduced allocations in both workloads. Timing varied
+between runs. Reservation starts at the first complete band and covers
+at most 256 chunk references (6 KiB) per stream. The index grows normally
+as more chunks arrive. No measurement payload is reserved for future rows.
+
 ## Application measurements
 
 These examples show streaming appends and bulk file creation in two

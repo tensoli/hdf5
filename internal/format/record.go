@@ -106,6 +106,10 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 	rec.w.streams[node] = st
 	rec.paths[path] = node
 	if node.FillOnly {
+		node.FillOnly = false
+		if v.Shape[0] == 0 {
+			return nil
+		}
 		// Preserve slots preceding future appends and the initialized
 		// prefix of a partially filled final band.
 		st.index.entries = make([]chunkRef, v.Shape[0]/node.Chunks[0]*grid.tilesPerBand)
@@ -114,7 +118,6 @@ func (rec *Recording) prepare(path string, node *Node, depth int) error {
 		}
 		st.tail = make([]byte, int(v.Shape[0]%node.Chunks[0])*grid.rowBytes)
 		repeatFill(st.tail, node.Fill)
-		node.FillOnly = false
 		return nil
 	}
 	b, err := rec.w.pack(v)
@@ -136,6 +139,11 @@ func (rec *Recording) consume(node *Node, b []byte) error {
 		st.tail = append(st.tail, b[:n]...)
 		b = b[n:]
 		if len(st.tail) == st.grid.bandBytes {
+			if node.ExpectedRows > 0 && st.index.entries == nil {
+				const maxReservedTiles = 256
+				bands := (min(node.ExpectedRows, st.grid.maxRows)-1)/node.Chunks[0] + 1
+				st.index.entries = make([]chunkRef, 0, min(maxReservedTiles, bands*st.grid.tilesPerBand))
+			}
 			if err := rec.w.storeBands(node, &st.index, st.grid, st.tail); err != nil {
 				return err
 			}

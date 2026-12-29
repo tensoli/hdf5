@@ -329,9 +329,10 @@ func (s *Schema) plan(p planner) (*format.Node, error) {
 
 type planner struct {
 	Inputs
-	prefix string
-	root   map[string]any
-	local  map[string]map[string]uint64
+	recording bool
+	prefix    string
+	root      map[string]any
+	local     map[string]map[string]uint64
 }
 
 func (in planner) namedType(p string) (format.Datatype, error) {
@@ -503,11 +504,22 @@ func (in planner) dataset(path string, doc map[string]any, node *format.Node, at
 		node.Null = true
 		return nil
 	}
-	shape, err := resolve(axes, in.Dimensions)
+	st, err := parseStorage(doc)
 	if err != nil {
 		return err
 	}
-	st, err := parseStorage(doc)
+	v := in.Values[path]
+	supplied := v != nil
+	if in.recording && st.unlimited&1 != 0 && !supplied {
+		name := axes[0].name
+		estimate, ok := in.Dimensions[name]
+		if !ok {
+			return fmt.Errorf("unresolved dimension %q", name)
+		}
+		node.ExpectedRows = estimate
+		axes[0] = axis{}
+	}
+	shape, err := resolve(axes, in.Dimensions)
 	if err != nil {
 		return err
 	}
@@ -519,8 +531,6 @@ func (in planner) dataset(path string, doc map[string]any, node *format.Node, at
 	node.Fletcher32 = st.fletcher32
 	node.Unlimited = st.unlimited
 	node.ScaleOffset = st.scaleOffset
-	v := in.Values[path]
-	supplied := v != nil
 	if v != nil {
 		if v.Type.Size == 0 || (v.Type.Class == "array" || v.Type.Class == "enum" || v.Type.Class == "vlen") && v.Type.Base == nil {
 			return format.ErrInvalid

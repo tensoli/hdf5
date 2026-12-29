@@ -27,11 +27,11 @@ func TestEmptyFill(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	rec, err := s.Begin(f, hdf5.Inputs{Dimensions: map[string]uint64{"N": 3}})
-	if err != nil {
+	in := hdf5.Inputs{Dimensions: map[string]uint64{"N": 3}}
+	if err := s.Create(f, in); err != nil {
 		t.Fatal(err)
 	}
-	check := func(want []string) {
+	check := func(f *os.File, want []string) {
 		t.Helper()
 		stat, err := f.Stat()
 		if err != nil {
@@ -59,18 +59,37 @@ func TestEmptyFill(t *testing.T) {
 			}
 		}
 	}
-	check([]string{"", "", ""})
+	check(f, []string{"", "", ""})
 	t.Run("initial", func(t *testing.T) { checkNative(t, "check-empty-fill.c", f.Name()) })
+	stream, err := os.CreateTemp(t.TempDir(), "stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	rec, err := s.Begin(stream, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(stream, nil)
 	base := hdf5.Datatype{Class: "int", Size: 4}
+	labels := hdf5.Datatype{Class: "string", Size: 16, Variable: true, UTF8: true}
+	events := hdf5.Datatype{Class: "vlen", Size: 16, Base: &base}
+	empty := hdf5.Values{Type: base, Shape: []uint64{0}}
 	if err = rec.Append(map[string]*hdf5.Values{
-		"/labels": {Type: hdf5.Datatype{Class: "string", Size: 16, Variable: true, UTF8: true}, Shape: []uint64{1}, Variable: [][]byte{[]byte("ok")}},
-		"/events": {Type: hdf5.Datatype{Class: "vlen", Size: 16, Base: &base}, Shape: []uint64{1}, Sequences: []hdf5.Values{{Type: base, Shape: []uint64{1}, Raw: []byte{42, 0, 0, 0}}}},
+		"/labels": {Type: labels, Shape: []uint64{3}, Variable: make([][]byte, 3)},
+		"/events": {Type: events, Shape: []uint64{3}, Sequences: []hdf5.Values{empty, empty, empty}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = rec.Append(map[string]*hdf5.Values{
+		"/labels": {Type: labels, Shape: []uint64{1}, Variable: [][]byte{[]byte("ok")}},
+		"/events": {Type: events, Shape: []uint64{1}, Sequences: []hdf5.Values{{Type: base, Shape: []uint64{1}, Raw: []byte{42, 0, 0, 0}}}},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err = rec.Finish(); err != nil {
 		t.Fatal(err)
 	}
-	check([]string{"", "", "", "ok"})
-	t.Run("appended", func(t *testing.T) { checkNative(t, "check-empty-fill.c", f.Name()) })
+	check(stream, []string{"", "", "", "ok"})
+	t.Run("appended", func(t *testing.T) { checkNative(t, "check-empty-fill.c", stream.Name()) })
 }
