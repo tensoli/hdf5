@@ -26,6 +26,7 @@ type Node struct {
 	Scales               *DimensionScales
 	Null                 bool
 	Rows                 *RowSource
+	archive              *archiveDataset
 	Chunks               []uint64
 	Unlimited            uint32 // bit i selects an unlimited axis
 	Shuffle              bool
@@ -71,6 +72,7 @@ func (e *messages) flagged(id, flags byte, p []byte) error {
 }
 
 type writer struct {
+	archiving bool
 	root      *Node
 	addresses map[*Node]uint64
 	typeUses  map[*Node]uint64
@@ -102,10 +104,14 @@ func (w *writer) emit(data []byte) (uint64, error) {
 // Write creates a fresh file. Publish the superblock only after every
 // referenced block has been written. The destination must be empty.
 func Write(dst io.WriterAt, root *Node) (uint64, error) {
+	return writeFile(dst, root, false)
+}
+
+func writeFile(dst io.WriterAt, root *Node, archiving bool) (uint64, error) {
 	if root == nil || root.Data != nil || root.Datatype != nil {
 		return 0, ErrInvalid
 	}
-	w := writer{root: root, dst: dst, end: 48, addresses: make(map[*Node]uint64), typeUses: make(map[*Node]uint64)}
+	w := writer{root: root, dst: dst, end: 48, addresses: make(map[*Node]uint64), typeUses: make(map[*Node]uint64), archiving: archiving}
 	if err := w.reserveReferences(root, "/", 0); err != nil {
 		return 0, err
 	}
@@ -510,6 +516,9 @@ func (w *writer) packChecked(v *Values) ([]byte, error) {
 	}
 	return w.packHeap(len(values), width, func(i int) []byte {
 		if len(values[i]) == 0 {
+			if w.archiving && v.Type.Variable && !allFill(v.Raw[i*16:(i+1)*16], nil) {
+				return []byte{}
+			}
 			return nil
 		}
 		return values[i]

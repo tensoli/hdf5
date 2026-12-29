@@ -16,6 +16,7 @@ type Metadata struct {
 	Objects         map[uint64]*Object
 	paths           map[uint64]string // first hard-link path in sorted traversal
 	fills           map[*Dataset]fillValue
+	commentPath     string
 }
 
 type Object struct {
@@ -321,7 +322,9 @@ func (r *reader) header(path string, addr uint64, o *Object) error {
 				return m.err
 			}
 			switch id {
-			case 0, 10, 13, 14, 18, 22: // padding, group properties, comments, times, reference count
+			case 0, 10, 14, 18, 22: // padding, group properties, times, reference count
+			case 13:
+				r.commentPath = path
 			case 4, 5:
 				f := decodeFill(&m, id == 4)
 				if id == 5 || !seenMsg[5] {

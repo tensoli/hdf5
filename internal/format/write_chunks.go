@@ -66,7 +66,7 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 	}
 	var data []byte
 	stream := w.streams[node]
-	if stream == nil && node.Rows == nil && !node.Null && !node.FillOnly {
+	if stream == nil && node.Rows == nil && node.archive == nil && !node.Null && !node.FillOnly {
 		data, err = w.pack(v)
 		if err != nil {
 			return err
@@ -84,6 +84,11 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 				return err
 			}
 			length = uint64(n)
+		} else if node.archive != nil {
+			addr, length, err = w.archiveContiguous(node)
+			if err != nil {
+				return err
+			}
 		} else if node.Rows != nil {
 			addr = w.end
 			err = node.Rows.copyRows(node, 0, func(b []byte) error { _, e := w.emit(b); return e })
@@ -152,7 +157,12 @@ func (w *writer) dataset(msgs *messages, node *Node) error {
 		index = stream.index
 		data = stream.tail
 	}
-	if err := w.storeBands(node, &index, grid, data); err != nil {
+	if node.archive != nil && !node.FillOnly {
+		err = w.archiveChunks(node, &index)
+	} else {
+		err = w.storeBands(node, &index, grid, data)
+	}
+	if err != nil {
 		return err
 	}
 	layout, err := w.layout(node, index)

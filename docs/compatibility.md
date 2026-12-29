@@ -194,6 +194,35 @@ and compared with `h5diff`. PDA data was rewritten losslessly from decoded
 values. Separately, all 16 decimal precisions were compared with `h5repack`
 using `h5diff` and `h5dump`.
 
+## Archive optimization
+
+[`Optimize` and `OptimizeTo`](../README.md#archiving-completed-recordings)
+use a temporary file in the destination directory on Linux and macOS.
+The filesystem must support directory sync and atomic rename for replacement
+or hard-link creation for a new destination. Other platforms return
+`ErrUnsupported`. The source must be a closed regular file. Publication
+preserves its permission bits.
+
+The archive contains the final reachable objects, preserving link targets,
+tracked order, references, dimension scales, labels, fill values and decoded
+data. Eligible unlimited dimensions become fixed at their final extents.
+NetCDF-4 markers preserve unlimited dimensions. Empty checksummed arrays
+retain unlimited axes where needed for chunked storage.
+
+Small arrays normally use contiguous storage. For numeric arrays of at least
+4 KiB, the writer samples the beginning, middle and end with DEFLATE level 4,
+shuffle for multibyte elements and Fletcher32. It selects compression when
+the sample saves more than 5% plus 128 bytes. The target is 256 KiB per
+chunk. Sparse grids and existing checksums can require chunking independently
+of compression. Variable-length payloads stay in global heaps. Scale-offset
+data is rebuilt from decoded values without applying scale-offset again.
+
+The writer streams selections with a 64 MiB block limit and uses the
+[writer limits](#file-writer). It rejects unsupported content before
+publication, including user blocks, trailing data, superblock extensions,
+object comments, null attributes, disabled fills, nonempty variable-length
+fills and finite maximum dimensions larger than current extents.
+
 ## Fixture coverage by encoding
 
 | Feature | Reference cases |

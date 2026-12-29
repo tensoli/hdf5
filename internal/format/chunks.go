@@ -22,7 +22,7 @@ type chunkReader struct {
 	retained           uint64
 }
 
-func (c *chunkReader) load(start []uint64) ([]byte, error) {
+func (c *chunkReader) locate(start []uint64) (chunkRef, error) {
 	ds := c.ds
 	ref := chunkRef{ds.Address, uint64(c.size), 0}
 	var err error
@@ -34,7 +34,7 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 	case "single":
 		for _, x := range start {
 			if x != 0 {
-				return nil, ErrInvalid
+				return chunkRef{}, ErrInvalid
 			}
 		}
 		if ds.ChunkFlags&2 != 0 {
@@ -47,7 +47,7 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 		if ds.Index == "extensible-array" {
 			growing = slices.Index(ds.Space.Max, uint64(Undefined))
 			if growing < 0 {
-				return nil, ErrInvalid
+				return chunkRef{}, ErrInvalid
 			}
 			index = start[growing] / ds.Chunks[growing]
 		}
@@ -57,12 +57,12 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 			}
 			extent := ds.Space.Max[i]
 			if extent == Undefined {
-				return nil, ErrUnsupported
+				return chunkRef{}, ErrUnsupported
 			}
 			stride := (extent-1)/ds.Chunks[i] + 1
 			slot := x / ds.Chunks[i]
 			if stride == 0 || index > (Undefined-slot)/stride {
-				return nil, ErrLimit
+				return chunkRef{}, ErrLimit
 			}
 			index = index*stride + slot
 		}
@@ -73,13 +73,19 @@ func (c *chunkReader) load(start []uint64) ([]byte, error) {
 			ref, err = c.extensible(index)
 		case "implicit":
 			if index > (Undefined-1-ref.addr)/ref.size {
-				return nil, ErrLimit
+				return chunkRef{}, ErrLimit
 			}
 			ref.addr += index * ref.size
 		}
 	default:
-		return nil, fmt.Errorf("%w: index %s", ErrUnsupported, ds.Index)
+		return chunkRef{}, fmt.Errorf("%w: index %s", ErrUnsupported, ds.Index)
 	}
+	return ref, err
+}
+
+func (c *chunkReader) load(start []uint64) ([]byte, error) {
+	ds := c.ds
+	ref, err := c.locate(start)
 	if err != nil {
 		return nil, err
 	}

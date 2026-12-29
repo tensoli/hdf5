@@ -1,5 +1,19 @@
 # HDF5 decisions
 
+## 2026-12-29 — Archive completed recordings (accepted)
+
+Use separate [Optimize and OptimizeTo](README.md#archiving-completed-recordings)
+functions so each operation has a fixed argument count and explicit
+replacement behavior. Stage in the destination directory, reopen and verify
+before publication, and expose `ErrDurability` for directory sync failures
+after publication. A separate destination protects the acquisition copy
+through upload and can reside on another filesystem.
+
+Rebuild only reachable objects and fix eligible extents. Choose standard
+lossless filters adaptively and checksum newly compressed chunks. Keep
+variable-length records in their original representation to preserve the
+schema. Retain or copy an eligible original when a rebuild saves no space.
+
 ## 2026-12-17 — Read selections in chunk order (accepted)
 
 Load each intersecting chunk once and scatter selected values into row-major

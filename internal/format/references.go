@@ -214,6 +214,14 @@ func (w *writer) reserveReferences(n *Node, p string, depth int) error {
 		if err := w.reserveValues(n.Data, 0); err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
+		if n.archive != nil && HasReferences(n.Data.Type) && !n.FillOnly {
+			if err := n.archive.each(func(_ Selection, v *Values) error {
+				v.Type.Committed = ""
+				return w.reserveValues(v, 0)
+			}); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
+		}
 	}
 	p = strings.TrimSuffix(p, "/") + "/"
 	for _, name := range slices.Sorted(maps.Keys(n.Attrs)) {
